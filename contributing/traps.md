@@ -11,7 +11,10 @@ Author misses the PR review caught. Check these before opening a PR.
   `available:false` and with `-q`, and see what a script captures (`bucket-key create|reveal-secret`,
   #13: `-q` printed the key id, a replay and an empty 204 exited 0).
 - **Say what `ca` does, not what the gateway does.** A comment or help line about server behaviour
-  is a claim about another repo; state ca's own rule, or cite the gateway source.
+  is a claim about another repo; state ca's own rule, or cite the gateway source. Tell: a help line
+  whose subject is "the API" or "the gateway". #29 rewrote a verified "ca looks the bucket up" into an
+  unsourced "the API looks the bucket up"; a sentence true of both ("the bucket is found through your
+  bucket list") needed neither.
 - **A command's own precondition runs before anything that fails with other advice.** `ca k8s token`
   checked for CLOUDAFRICA_TOKEN inside `withSession`, so a shell with no token got "run `ca auth
   login`" from the session first. Run the command in an empty environment before trusting a guard.
@@ -143,3 +146,9 @@ Author misses the PR review caught. Check these before opening a PR.
   it: five deletes are not protected (#28).
 - **Undo a test-breaking edit from a copy, not with `git checkout`.** Checking out the file also discarded an
   uncommitted fix in it (#28).
+- **Text from another component is not its lifetime.** The portal's "open the account in the portal" became
+  "the account you last opened", but that account lives in the portal session and goes when it ends. Open the
+  state's scope (session, request, stored) before writing how long it holds (#29, author).
+- **A hint that suggests a new profile gets a new profile's defaults.** "Sign in under a new profile" dropped a
+  stored non-default endpoint, since a new profile takes CLOUDAFRICA_ENDPOINT or the default. Run the suggested
+  command as written from the state that printed it (#29, Copilot).
