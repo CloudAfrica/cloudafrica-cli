@@ -1,6 +1,6 @@
 ## ca vms backups delete
 
-Forget one backup of a virtual machine
+Delete one backup of a virtual machine
 
 ### Synopsis
 

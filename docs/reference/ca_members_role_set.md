@@ -4,7 +4,7 @@ Change a member's role
 
 ### Synopsis
 
-Sets the role: operator, admin, billing or viewer. Only an owner can change a role to or from billing. It works on a pending invitee too. owner is refused, and so is changing an owner's role: ownership is transferred, not granted. Needs protected:team.
+Sets the role: operator, admin, billing or viewer. Only an owner can change a role to or from billing. It works on a pending invitee too. owner is refused, and so is changing an owner's role: ca cannot grant or transfer ownership. Needs protected:team.
 
 ```
 ca members role set MEMBER [flags]
@@ -21,7 +21,7 @@ ca members role set MEMBER [flags]
 ```
   -d, --data string   the JSON request body: a literal, @file or @- (stdin); flags override its fields
   -h, --help          help for set
-      --role string   The new role: operator, admin, billing or viewer. Only an owner may change a role to or from billing. owner is refused, and an existing owner's role cannot be changed here — ownership is transferred, not granted. (one of: operator, admin, billing, viewer) (required)
+      --role string   the new role: operator, admin, billing or viewer (one of: operator, admin, billing, viewer) (required)
   -y, --yes           do not ask for confirmation
 ```
 

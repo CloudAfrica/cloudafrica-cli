@@ -11,6 +11,9 @@ Some commands, `vms delete` among them, are [protected actions](auth.md#protecte
 
 `ca ssh-keys create` registers a public key for VMs to use. `ca ssh-keys list` shows your keys, `ca ssh-keys update` renames one and `ca ssh-keys delete` removes one.
 
+`ca account ssh-keys list` shows every key linked to a live VM of the account, whoever owns it, with the owner's
+name for a member and the ids of the VMs that carry it. It needs permission to view the team.
+
 For example, registering the key of this machine:
 
 ```sh
@@ -43,7 +46,7 @@ These commands take `--vm` to name the VM.
 - `ca vms nics list` shows its network interfaces; `ca vms nics attach` and `ca vms nics detach` add and remove one.
 - `ca vms public-ips list` shows its public IPs; `ca vms public-ips attach` and `ca vms public-ips detach` add and remove one.
 - `ca vms private-ips list` shows its private IPs and `ca vms private-ips create` adds one.
-- `ca vms ssh-keys list` shows the SSH keys it can use; `ca vms ssh-keys attach` and `ca vms ssh-keys detach` add and remove one.
+- `ca vms ssh-keys list` shows the SSH keys it can use; `ca vms ssh-keys attach` and `ca vms ssh-keys detach` add and remove one. To detach another member's key, give its id.
 - `ca vms vips add` makes it a member of a virtual IP and `ca vms vips remove` takes it out.
 - `ca vms firewall-rules list` shows its firewall rules; `ca vms firewall-rules create`, `ca vms firewall-rules update` and `ca vms firewall-rules delete` change them.
 

@@ -24,7 +24,7 @@ ca members create [flags]
       --first-name string   First name; used only when the invitation creates a new login.
   -h, --help                help for create
       --last-name string    Last name; used only when the invitation creates a new login.
-      --role string         The role to grant: operator, admin, billing or viewer. Only an owner may grant billing. owner is refused — ownership is transferred, not granted. (one of: operator, admin, billing, viewer) (required)
+      --role string         the role to grant: operator, admin, billing or viewer; only an owner can grant billing (one of: operator, admin, billing, viewer) (required)
   -y, --yes                 do not ask for confirmation
 ```
 

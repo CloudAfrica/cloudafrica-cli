@@ -4,7 +4,7 @@ Take an SSH key away from a virtual machine
 
 ### Synopsis
 
-Does not delete the key; it stops being installed on this VM.
+Stops the key being installed on this VM. The key is not deleted. SSH_KEY is the name or id of one of your keys. For another member's key give its id, which `ca vms ssh-keys list` shows.
 
 ```
 ca vms ssh-keys detach SSH_KEY [flags]

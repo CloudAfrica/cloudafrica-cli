@@ -39,6 +39,7 @@ groups:
   placement-groups: Manage placement groups
   placement-groups members: Manage a placement group's members
   account: Show the account and its limits
+  account ssh-keys: List the SSH keys on the account's servers
   activity: List account activity
   backup-policies: List the backup policy of every live VM
   backup-windows: List the backup windows
@@ -78,6 +79,7 @@ sections:
 # A group answers to its singular too, so a v0.9.0 name still runs; these replace that default
 # where the singular was never a command name.
 aliases:
+  account ssh-keys: []
   billing details: []
   buckets cors: []
   vips firewall-rules: []
@@ -88,7 +90,8 @@ resources:
   vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
   vpc: {noun: VPC, list: /v1/vpcs, match: name}
   vip: {noun: VIP, list: /v1/vips, match: name}
-  ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name}
+  # idPattern: another member's key is not in this list, and detach takes it by id.
+  ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name, idPattern: '^[0-9a-f]{39}$'}
   placement-group: {noun: placement group, list: /v1/placement-groups, match: name}
   bucket: {noun: bucket, list: /v1/buckets, match: name}
   bucket-key: {noun: bucket key, list: /v1/bucket-keys, match: name}
@@ -216,7 +219,19 @@ operations:
     example: |
       ca vms ssh-keys attach laptop --vm web-01
   detachVmSshKey:
+    apiText: "55bfdb14e880"
+    long: >-
+      Stops the key being installed on this VM. The key is not deleted. SSH_KEY is the name or id of one of
+      your keys. For another member's key give its id, which `ca vms ssh-keys list` shows.
     path: vms ssh-keys detach
+  listAccountSshKeys:
+    apiText: "f973da861239"
+    long: >-
+      Lists every key linked to a live VM of the account, whoever owns it, with the VMs that carry it. OWNER
+      CLASS is member or outside, and OWNER names a member only. It needs permission to view the team, because
+      it shows member names. To take a key off a VM use `ca vms ssh-keys detach`; only the key's owner can
+      delete it.
+    example: ca account ssh-keys list
   addVmToVip:
     apiText: "572801a2e266"
     long: >-
@@ -317,9 +332,10 @@ operations:
     example: |
       ca vms disks create --vm web-01 --size-gib 100
   createVpc:
-    apiText: "57555fba4d03"
+    apiText: "ad8469d18b58"
     long: >-
-      Creates a VPC. It is refused when there is no capacity for it. Needs write:network.
+      Creates a VPC. It is refused when there is no capacity for it, and for a service account token. Needs
+      write:network.
     example: ca vpcs create --name web
   getVpcInternalDns:
     apiText: "644bffc3e86d"
@@ -496,10 +512,11 @@ operations:
         | jq '{rules: [], basedOn: .rules}' \
         | ca buckets cors set logs-7f3a -d @- --yes
   createBucketKey:
-    apiText: "72fc0fdd8648"
+    apiText: "1ca65d0f6522"
     long: >-
       Creates an access key, attached to a bucket with --bucket-resource-id or account-wide without it.
-      The secret is printed once, here; `ca bucket-keys reveal-secret` shows it again. A name another key
+      The secret is printed once, here; `ca bucket-keys reveal-secret` shows it again, except to a service
+      account token. A name another key
       holds is refused, and so is a key past the account's key limit. If ca fails without an answer, run
       `ca bucket-keys list` before trying again: a second run can create a second live key. Needs
       protected:s3.
@@ -598,6 +615,8 @@ operations:
     long: >-
       Invites someone by email. The invitation stays pending until they accept it, so they have no access
       yet when this returns. Inviting an accepted member changes nothing. Needs protected:team.
+    flags:
+      role: {help: "the role to grant: operator, admin, billing or viewer; only an owner can grant billing"}
     example: ca members create --email jo@example.com --role operator
   deleteMember:
     apiText: "3caf60c41682"
@@ -618,13 +637,16 @@ operations:
       there is no one to send it to; remove an accepted member with `ca members delete`.
     example: ca members resend-invitation jo@example.com
   updateMemberRole:
-    apiText: "6fca1fb82c5b"
+    apiText: "f4c885552290"
     long: >-
       Sets the role: operator, admin, billing or viewer. Only an owner can change a role to or from
       billing. It works on a pending invitee too. owner is refused, and so is changing an owner's role:
-      ownership is transferred, not granted. Needs protected:team.
+      ca cannot grant or transfer
+      ownership. Needs protected:team.
     path: members role set
     positional: userId
+    flags:
+      role: {help: "the new role: operator, admin, billing or viewer"}
     example: ca members role set jo@example.com --role admin
   getPlacementFeasibility:
     apiText: "e75116ffe9dc"
@@ -753,7 +775,7 @@ operations:
     example: |
       ca vms delete web-01
   deleteVmBackup:
-    apiText: "587ad47cd6d5"
+    apiText: "7218d610048e"
     long: >-
       Permanently deletes one backup. STARTED_AT is the backup's start time as `ca vms backups list` shows
       it; one that matches no backup, or more than one, is refused. Needs protected:backup.
@@ -765,11 +787,11 @@ operations:
       Stops future scheduled backups. Existing backups are kept. A VM with no policy is refused. Needs
       protected:backup.
   deleteVpc:
-    apiText: "675487e298c8"
+    apiText: "638ceee7f770"
     long: >-
       Deletes the VPC and returns its address range to the pool. It cannot be undone. A VPC that a VM
-      still uses is refused, without naming the VM: `ca vms list` and `ca vms nics list` find it. Needs
-      protected:network.
+      still uses is refused, without naming the VM: `ca vms list` and `ca vms nics list` find it. A service
+      account token is refused. Needs protected:network.
     example: |
       ca vpcs delete web
   deleteVpcReservedIp:
@@ -941,6 +963,15 @@ columns:
       - {header: ID, path: id}
       - {header: NAME, path: name}
       - {header: FINGERPRINT, path: fingerprint}
+  PublicAccountSshKeyDto:
+    columns:
+      - {header: ID, path: id}
+      - {header: NAME, path: name}
+      - {header: FINGERPRINT, path: fingerprint}
+      - {header: OWNER CLASS, path: ownerClass}
+      - {header: OWNER, path: ownerName}
+      - {header: YOURS, path: ownedByYou, format: bool}
+      - {header: VMS, path: vmIds, format: list}
   PublicFirewallRuleDto:
     columns:
       - {header: ID, path: id}
