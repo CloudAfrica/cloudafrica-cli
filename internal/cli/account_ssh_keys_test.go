@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/CloudAfrica/cloudafrica-cli/internal/fakeapi"
@@ -31,13 +32,43 @@ func TestAccountSSHKeyList(t *testing.T) {
 	}
 }
 
-// Another member's key is not in the caller's own key list, and detach still
-// takes its id.
-func TestDetachAnotherMembersSSHKeyByID(t *testing.T) {
+// detach looks SSH_KEY up among the VM's keys: another member's key is found by
+// name or id, and the caller's same-named key that is not on the VM is left alone.
+func TestDetachSSHKeyResolvesOnTheVM(t *testing.T) {
+	onVM := `{"data":[{"id":"` + foreignKeyID + `","name":"laptop"},{"id":"k8","name":"twin"},{"id":"k9","name":"twin"}]}`
+	for _, tc := range []struct {
+		value, refusal string
+	}{
+		{value: "laptop"},
+		{value: foreignKeyID},
+		{value: "k1", refusal: `no SSH key with id or name "k1" on --vm web-1`},
+		{value: "twin", refusal: `2 SSH keys on --vm web-1 have name "twin"; give the id instead`},
+	} {
+		h := signedIn(t)
+		path := "/v1/vms/vm-1/ssh-keys/" + foreignKeyID
+		canned(h, map[string]fakeapi.Canned{
+			"GET /v1/vms/vm-1/ssh-keys": {Body: onVM},
+			"DELETE " + path:            {Status: 204},
+		})
+		code := h.run("vms", "ssh-keys", "detach", tc.value, "--vm", "web-1", "--yes")
+		if tc.refusal != "" {
+			if code != ExitUsage || len(h.fake.Writes) != 0 {
+				t.Errorf("%s: exit %d, writes %v", tc.value, code, h.fake.WriteURLs)
+			}
+			contains(t, h.stderr.String(), tc.refusal)
+			continue
+		}
+		if code != ExitOK || len(h.fake.WriteURLs) != 1 || !strings.HasSuffix(h.fake.WriteURLs[0], path) {
+			t.Errorf("%s: exit %d, writes %v, stderr %s", tc.value, code, h.fake.WriteURLs, h.stderr)
+		}
+	}
+}
+
+// A VM key list that fails stops the detach: the value is not sent as an id.
+func TestDetachSSHKeyStopsWhenTheVMListFails(t *testing.T) {
 	h := signedIn(t)
-	canned(h, map[string]fakeapi.Canned{"DELETE /v1/vms/vm-1/ssh-keys/" + foreignKeyID: {Status: 204}})
-	h.mustRun("vms", "ssh-keys", "detach", foreignKeyID, "--vm", "web-1", "--yes")
-	if len(h.fake.Writes) != 1 {
-		t.Errorf("writes %v", h.fake.Writes)
+	canned(h, map[string]fakeapi.Canned{"GET /v1/vms/vm-1/ssh-keys": {Status: 403}})
+	if code := h.run("vms", "ssh-keys", "detach", "laptop", "--vm", "web-1", "--yes"); code == ExitOK || len(h.fake.Writes) != 0 {
+		t.Errorf("exit %d, writes %v", code, h.fake.WriteURLs)
 	}
 }

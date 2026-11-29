@@ -1,6 +1,6 @@
 ## ca account ssh-keys
 
-List the SSH keys on the account's servers
+List the SSH keys on the account's VMs
 
 ```
 ca account ssh-keys [flags]
@@ -23,5 +23,5 @@ ca account ssh-keys [flags]
 ### SEE ALSO
 
 * [ca account](ca_account.md)	 - Show the account and its limits
-* [ca account ssh-keys list](ca_account_ssh-keys_list.md)	 - List the SSH keys on the account's servers
+* [ca account ssh-keys list](ca_account_ssh-keys_list.md)	 - List the SSH keys on the account's VMs
 

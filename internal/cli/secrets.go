@@ -37,8 +37,9 @@ func missingSecret(operationID, name string, resp []byte) error {
 		}
 	}
 	return &hintedError{
-		err:  errors.New("the key was created, but the response carried no secret key"),
-		hint: fmt.Sprintf("A replayed create omits the secret. Read it with: ca bucket-keys reveal-secret %[1]s", name),
+		err: errors.New("the key was created, but the response carried no secret key"),
+		hint: fmt.Sprintf("A replayed create omits the secret. Read it with: ca bucket-keys reveal-secret %[1]s"+
+			" (a service account token cannot: delete the key and create a new one)", name),
 	}
 }
 

@@ -206,7 +206,7 @@ func TestBucketKeyCreatePrintsSecret(t *testing.T) {
 		t.Error("a replay without a secret exited 0")
 	}
 	contains(t, h.stdout.String(), "AKCI2")
-	contains(t, h.stderr.String(), "no secret key", "ca bucket-keys reveal-secret ci2")
+	contains(t, h.stderr.String(), "no secret key", "ca bucket-keys reveal-secret ci2", "a service account token cannot")
 	if strings.Contains(h.stdout.String(), "s3cr3t") {
 		t.Errorf("a replay printed a secret: %s", h.stdout)
 	}

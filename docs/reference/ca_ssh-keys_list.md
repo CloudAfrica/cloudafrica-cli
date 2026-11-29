@@ -4,7 +4,7 @@ List the token's own SSH keys
 
 ### Synopsis
 
-Keys are person-owned. A CUSTOMER_PAT sees its own person's keys; an ACCOUNT_SERVICE token has no person and is refused.
+Lists your own SSH keys. A service account token is refused. `ca account ssh-keys list` shows the keys on the account's VMs.
 
 ```
 ca ssh-keys list [flags]

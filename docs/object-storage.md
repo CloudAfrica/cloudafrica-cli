@@ -66,7 +66,7 @@ ca buckets lifecycle get logs-7f3a -o json \
 
 ## Access keys
 
-`ca bucket-keys list` shows the account's access keys, `ca bucket-keys create` makes one and `ca bucket-keys delete` deletes one. `ca bucket-keys reveal-secret` shows a key's secret. `ca bucket-keys grant` gives a key access to a bucket and `ca bucket-keys revoke` takes it away.
+`ca bucket-keys list` shows the account's access keys, `ca bucket-keys create` makes one and `ca bucket-keys delete` deletes one. `ca bucket-keys reveal-secret` shows a key's secret; a service account token is refused. `ca bucket-keys grant` gives a key access to a bucket and `ca bucket-keys revoke` takes it away.
 
 `-q` on `bucket-keys create` and `reveal-secret` prints only the secret key, for a script to capture.
 

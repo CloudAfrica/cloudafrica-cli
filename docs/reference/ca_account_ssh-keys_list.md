@@ -1,10 +1,10 @@
 ## ca account ssh-keys list
 
-List the SSH keys on the account's servers
+List the SSH keys on the account's VMs
 
 ### Synopsis
 
-Lists every key linked to a live VM of the account, whoever owns it, with the VMs that carry it. OWNER CLASS is member or outside, and OWNER names a member only. It needs permission to view the team, because it shows member names. To take a key off a VM use `ca vms ssh-keys detach`; only the key's owner can delete it.
+Lists every key linked to a live VM of the account, whoever owns it, with the VMs that carry it. OWNER CLASS is member or outside, and OWNER names a member only. Outside covers anyone who is not an accepted member, such as a pending invitee, a deleted user, a member of another account or CloudAfrica staff. It needs permission to view the team, because it shows member names. To take a key off a VM use `ca vms ssh-keys detach`; only the key's owner can delete it.
 
 ```
 ca account ssh-keys list [flags]
@@ -34,5 +34,5 @@ ca account ssh-keys list [flags]
 
 ### SEE ALSO
 
-* [ca account ssh-keys](ca_account_ssh-keys.md)	 - List the SSH keys on the account's servers
+* [ca account ssh-keys](ca_account_ssh-keys.md)	 - List the SSH keys on the account's VMs
 

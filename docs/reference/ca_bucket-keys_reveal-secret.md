@@ -4,7 +4,7 @@ Show a key's secret
 
 ### Synopsis
 
-Shows the key's secret. A key created before secrets were stored has none, and the answer says so with available=false. Needs protected:s3.
+Shows the key's secret. A key created before secrets were stored has none, and the answer says so with available=false. A service account token is refused. Needs protected:s3.
 
 ```
 ca bucket-keys reveal-secret BUCKET_KEY [flags]

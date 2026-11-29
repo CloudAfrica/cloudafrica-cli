@@ -39,7 +39,7 @@ groups:
   placement-groups: Manage placement groups
   placement-groups members: Manage a placement group's members
   account: Show the account and its limits
-  account ssh-keys: List the SSH keys on the account's servers
+  account ssh-keys: List the SSH keys on the account's VMs
   activity: List account activity
   backup-policies: List the backup policy of every live VM
   backup-windows: List the backup windows
@@ -90,8 +90,7 @@ resources:
   vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
   vpc: {noun: VPC, list: /v1/vpcs, match: name}
   vip: {noun: VIP, list: /v1/vips, match: name}
-  # idPattern: another member's key is not in this list, and detach takes it by id.
-  ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name, idPattern: '^[0-9a-f]{39}$'}
+  ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name}
   placement-group: {noun: placement group, list: /v1/placement-groups, match: name}
   bucket: {noun: bucket, list: /v1/buckets, match: name}
   bucket-key: {noun: bucket key, list: /v1/bucket-keys, match: name}
@@ -221,17 +220,25 @@ operations:
   detachVmSshKey:
     apiText: "55bfdb14e880"
     long: >-
-      Stops the key being installed on this VM. The key is not deleted. SSH_KEY is the name or id of one of
-      your keys. For another member's key give its id, which `ca vms ssh-keys list` shows.
+      Stops the key being installed on this VM. The key is not deleted. SSH_KEY is the name or id of any
+      key on the VM, whoever owns it; `ca vms ssh-keys list` shows them. A key that is not on the VM is
+      refused. Needs read:ssh-keys as well, to find the key on the VM.
     path: vms ssh-keys detach
   listAccountSshKeys:
     apiText: "f973da861239"
+    short: List the SSH keys on the account's VMs
     long: >-
       Lists every key linked to a live VM of the account, whoever owns it, with the VMs that carry it. OWNER
-      CLASS is member or outside, and OWNER names a member only. It needs permission to view the team, because
-      it shows member names. To take a key off a VM use `ca vms ssh-keys detach`; only the key's owner can
-      delete it.
+      CLASS is member or outside, and OWNER names a member only. Outside covers anyone who is not an
+      accepted member, such as a pending invitee, a deleted user, a member of another account or CloudAfrica
+      staff. It needs permission to view the team, because it shows member names. To take a key off a VM use
+      `ca vms ssh-keys detach`; only the key's owner can delete it.
     example: ca account ssh-keys list
+  listSshKeys:
+    apiText: "3a15f38e49a1"
+    long: >-
+      Lists your own SSH keys. A service account token is refused. `ca account ssh-keys list` shows the keys
+      on the account's VMs.
   addVmToVip:
     apiText: "572801a2e266"
     long: >-
@@ -530,7 +537,7 @@ operations:
     short: Show a key's secret
     long: >-
       Shows the key's secret. A key created before secrets were stored has none, and the answer says so
-      with available=false. Needs protected:s3.
+      with available=false. A service account token is refused. Needs protected:s3.
     example: |
       # -q prints the secret key, not the id
       SECRET=$(ca bucket-keys reveal-secret ci --yes -q)
