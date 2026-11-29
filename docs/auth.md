@@ -20,8 +20,9 @@ profile. A command that needs a scope the sign-in lacks says which, and how to a
 ### Several accounts
 
 One profile holds one account. When you belong to several, the sign-in is for the account you last
-opened in the portal, in the browser that approves it. To sign in to another account, open it in the
-portal in that browser, then sign in under its own profile:
+opened in the portal, in the browser that approves it; if that browser has opened none, it goes to
+another of your accounts or is refused. To sign in to a given account, open it in the portal in that
+browser first, then sign in under its own profile:
 
 ```sh
 ca auth login --profile globex
