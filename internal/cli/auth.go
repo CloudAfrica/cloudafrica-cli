@@ -45,12 +45,13 @@ func (a *App) authCmd() *cobra.Command {
 		Use:   "login",
 		Short: "Sign in through the browser",
 		Example: "  ca auth login\n" +
-			"  ca auth login --profile globex --account <account-id>",
+			"  ca auth login --profile globex",
 		Long: "Sign in through the browser and store the session in a profile. With --device, or by default over " +
 			"SSH and on Linux or BSD without a display, ca prints a URL and a code to use in a browser on any " +
-			"machine; --no-device keeps the browser on this one. One profile holds one account: " +
-			"to use several accounts, sign in once per account with --profile and name the account with " +
-			"--account. Signing in again to a profile stays in the account it is signed in to. Approving a " +
+			"machine; --no-device keeps the browser on this one. With one account, the sign-in is for it. One " +
+			"profile holds one account: with several, open the account you want in the portal, in the browser " +
+			"that approves the sign-in, then sign in under its own --profile. --account names the account by id " +
+			"instead. Signing in again to a profile stays in the account it is signed in to. Approving a " +
 			"sign-in that holds a protected: scope also allows protected actions such as vms delete, for the " +
 			"account's elevation window; choose a Write level or lower on the consent page to leave them off.",
 		Args: noArgs,
@@ -198,9 +199,9 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 			return used, &hintedError{
 				err: fmt.Errorf("%w: sign-in was declined for account %s (the page refused it, or you pressed Deny)",
 					auth.ErrLoginRequired, accountID),
-				hint: "That is the account this profile is signed in to. Sign in to another with `" +
-					profileCmd("ca auth login", name) + " --account <id>`; `" + profileCmd("ca auth logout", name) +
-					"` removes this profile.",
+				hint: "That is the account this profile is signed in to. To use another account, open it in the " +
+					"portal and sign in under a new profile with `ca auth login --profile <name>`; `" +
+					profileCmd("ca auth logout", name) + "` removes this profile.",
 			}
 		}
 		return used, &auth.LoginRequiredError{Profile: name, Reason: err.Error()}
@@ -223,8 +224,8 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	case accountID != "" && acct.id != accountID:
 		return used, a.rejectSession(ctx, p, fmt.Errorf("%w: asked to sign in to account %s but the session is for %s; "+
 			"nothing was saved", auth.ErrLoginRequired, accountID, orUnknown(acct.id)),
-			"One profile holds one account: use `ca auth login --profile <name> --account <id>` "+
-				"for each account. An older gateway ignores --account.")
+			"One profile holds one account: open the account you want in the portal, then sign in under its own "+
+				"profile with `ca auth login --profile <name>`. An older gateway ignores --account.")
 	default:
 		p.AccountID, p.AccountName = acct.id, acct.name
 	}

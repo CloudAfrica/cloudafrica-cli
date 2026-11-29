@@ -4,7 +4,7 @@ Revoke a key's access to a bucket
 
 ### Synopsis
 
-Rewrites the bucket's policy without the key; the key stays in the account. Needs read:s3 as well, because ca looks the bucket up in your bucket list. Needs protected:s3.
+Rewrites the bucket's policy without the key; the key stays in the account. Needs read:s3 as well, because the API looks the bucket up in your bucket list, even by id. Needs protected:s3.
 
 ```
 ca bucket-keys revoke BUCKET_KEY [flags]

@@ -340,7 +340,7 @@ func TestLoginRefusedStoredAccountHintNamesTheProfile(t *testing.T) {
 	if code := h.run("auth", "login", "--profile", "globex"); code != ExitAuth {
 		t.Fatalf("exit %d, stderr %s", code, h.stderr)
 	}
-	if s := h.stderr.String(); !strings.Contains(s, "`ca auth login --profile globex --account <id>`") ||
+	if s := h.stderr.String(); !strings.Contains(s, "`ca auth login --profile <name>`") ||
 		!strings.Contains(s, "`ca auth logout --profile globex`") {
 		t.Errorf("stderr: %s", s)
 	}
@@ -385,7 +385,7 @@ func TestLoginRefusesASessionForAnotherAccount(t *testing.T) {
 		t.Fatalf("exit %d, stderr %s", code, h.stderr)
 	}
 	if s := h.stderr.String(); !strings.Contains(s, "asked to sign in to account acc-9 but the session is for acc-2") ||
-		!strings.Contains(s, "--profile <name> --account <id>") || strings.Contains(s, "Signed in") {
+		!strings.Contains(s, "`ca auth login --profile <name>`") || strings.Contains(s, "Signed in") {
 		t.Errorf("stderr: %s", s)
 	}
 	if p, _ := h.store.Load("default"); p.AccountID != "acc-1" || p.AccessToken != before.AccessToken {
@@ -438,7 +438,7 @@ func TestLoginRefusedStoredAccountNamesTheWayOut(t *testing.T) {
 		t.Fatalf("exit %d, stderr %s", code, h.stderr)
 	}
 	if s := h.stderr.String(); !strings.Contains(s, "sign-in was declined for account acc-1") ||
-		!strings.Contains(s, "`ca auth login --account <id>`") || !strings.Contains(s, "`ca auth logout`") {
+		!strings.Contains(s, "`ca auth login --profile <name>`") || !strings.Contains(s, "`ca auth logout`") {
 		t.Errorf("stderr: %s", s)
 	}
 	h.stderr.Reset()

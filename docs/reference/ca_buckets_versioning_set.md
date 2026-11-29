@@ -4,7 +4,7 @@ Change a bucket's versioning state
 
 ### Synopsis
 
-Turns versioning on. It cannot be turned off again, and ca cannot suspend it. Do not suspend it from an S3 client either: a known storage fault can corrupt a suspended bucket. Needs protected:s3. Needs read:s3 as well, because ca looks the bucket up in your bucket list.
+Turns versioning on. It cannot be turned off again, and ca cannot suspend it. Do not suspend it from an S3 client either: a known storage fault can corrupt a suspended bucket. Needs protected:s3. Needs read:s3 as well, because the API looks the bucket up in your bucket list, even by id.
 
 ```
 ca buckets versioning set BUCKET [flags]

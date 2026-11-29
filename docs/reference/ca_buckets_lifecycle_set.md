@@ -4,7 +4,7 @@ Replace a bucket's lifecycle rules
 
 ### Synopsis
 
-Replaces every lifecycle rule with the rules you send; an empty list removes them all. Send the rules `ca buckets lifecycle get` returned as basedOn: the change is refused when the stored rules differ, or when you leave basedOn out and the bucket has rules. --replace-unsupported skips that check and replaces whatever is stored. Needs protected:s3, and read:s3 as well, because ca looks the bucket up in your bucket list. Enabling a rule, or --replace-unsupported, also needs a paired sign-in or token. Prints the rules as stored.
+Replaces every lifecycle rule with the rules you send; an empty list removes them all. Send the rules `ca buckets lifecycle get` returned as basedOn: the change is refused when the stored rules differ, or when you leave basedOn out and the bucket has rules. --replace-unsupported skips that check and replaces whatever is stored. Needs protected:s3, and read:s3 as well, because the API looks the bucket up in your bucket list, even by id. Enabling a rule, or --replace-unsupported, also needs a paired sign-in or token. Prints the rules as stored.
 
 Some fields of the request body have no flag; set them with --data.
 

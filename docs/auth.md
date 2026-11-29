@@ -2,31 +2,35 @@
 
 ## Signing in
 
-`ca auth login` signs in. It opens the browser, or prints a code on a machine without one. These flags change it:
+`ca auth login` signs in. It opens the browser, or prints a code on a machine without one. With one
+account, that is all: the sign-in is for that account. These flags change it:
 
 - `--device` always uses a code.
 - `--scope` also requests a scope that login does not ask for by default, such as `write:billing`.
-- `--profile` and `--account` sign in to a specific account, under its own profile.
+- `--profile` signs in under another profile.
 
 `ca auth status` shows the selected profile's sign-in, `ca auth list` lists your profiles, and `ca auth logout` revokes the selected profile's session and deletes the profile.
-
-For example, signing in to a specific account:
-
-```sh
-ca auth login --profile globex --account <account-id>
-```
 
 Tokens are stored per profile in the user config directory (`~/.config/cloudafrica/<profile>.json`
 on Linux), mode 0600. Pick a profile with `--profile`, else `CLOUDAFRICA_PROFILE`, else `default`.
 
-The consent page never asks which account: `ca` names it. `--account` sets it for a first sign-in, and a
-later `ca auth login` on the same profile and endpoint stays in the account that profile is signed in to.
-With no account named, the gateway picks one or refuses (see the portal's Connected apps); name the
-account with `--account` to be sure. If the session comes back for another account, `ca` saves nothing
-and exits 4. One profile holds one account, so use `--profile` per account.
-
 Scopes added with `--scope` are kept, and requested again by every later `ca auth login` on that
 profile. A command that needs a scope the sign-in lacks says which, and how to add it.
+
+### Several accounts
+
+One profile holds one account. When you belong to several, the sign-in is for the account you last
+opened in the portal, in the browser that approves it. To sign in to another account, open it in the
+portal in that browser, then sign in under its own profile:
+
+```sh
+ca auth login --profile globex
+```
+
+With a code, the browser that approves is the one you enter the code in, on whichever machine that is.
+`--account` names the account by id instead, for a first sign-in. A later `ca auth login` on the same
+profile and endpoint stays in the account that profile is signed in to. If the session comes back for
+another account, `ca` saves nothing and exits 4.
 
 ### Signing in from another machine
 
