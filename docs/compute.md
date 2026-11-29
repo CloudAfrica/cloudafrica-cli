@@ -17,6 +17,9 @@ For example, registering the key of this machine:
 ca ssh-keys create --name laptop --public-key "$(cat ~/.ssh/id_ed25519.pub)"
 ```
 
+`ca account ssh-keys list` shows every key linked to a live VM of the account, whoever owns it, with the owner's
+name for a member and the ids of the VMs that carry it. It needs permission to view the team.
+
 A VM joins a VPC; see [Networking](networking.md).
 
 ## Virtual machines
@@ -43,7 +46,7 @@ These commands take `--vm` to name the VM.
 - `ca vms nics list` shows its network interfaces; `ca vms nics attach` and `ca vms nics detach` add and remove one.
 - `ca vms public-ips list` shows its public IPs; `ca vms public-ips attach` and `ca vms public-ips detach` add and remove one.
 - `ca vms private-ips list` shows its private IPs and `ca vms private-ips create` adds one.
-- `ca vms ssh-keys list` shows the SSH keys it can use; `ca vms ssh-keys attach` and `ca vms ssh-keys detach` add and remove one.
+- `ca vms ssh-keys list` shows the SSH keys it can use; `ca vms ssh-keys attach` and `ca vms ssh-keys detach` add and remove one. `detach` takes the name or id of any key on the VM, whoever owns it.
 - `ca vms vips add` makes it a member of a virtual IP and `ca vms vips remove` takes it out.
 - `ca vms firewall-rules list` shows its firewall rules; `ca vms firewall-rules create`, `ca vms firewall-rules update` and `ca vms firewall-rules delete` change them.
 

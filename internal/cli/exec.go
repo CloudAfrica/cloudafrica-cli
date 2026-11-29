@@ -320,18 +320,27 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	// 2. Resolve names (reads only), then confirm once, outside any retried closure.
 	if slices.ContainsFunc(targets, func(t target) bool { return t.param.Resource != "" }) {
 		err := a.withSession(ctx, func(s *session) error {
-			// A parameter within another resolves after it, so it can be checked against its id.
-			for _, within := range []bool{false, true} {
+			// A parameter within or held by another resolves after it, so it has that one's id.
+			for _, second := range []bool{false, true} {
 				for i := range targets {
 					p := targets[i].param
-					if p.Resource == "" || (p.Within != "") != within {
+					held, isHeld := heldParams[op.OperationID]
+					isHeld = isHeld && held.param == p.Name
+					if p.Resource == "" || (p.Within != "" || isHeld) != second {
 						continue
 					}
-					var parent *target
-					if within {
-						parent = &targets[slices.IndexFunc(targets, func(t target) bool { return t.param.Name == p.WithinParam })]
+					parentName, list := p.WithinParam, ""
+					if isHeld {
+						parentName = held.parent
 					}
-					id, byName, err := a.resolveParam(ctx, s, p, targets[i].given, parent)
+					var parent *target
+					if second {
+						parent = &targets[slices.IndexFunc(targets, func(t target) bool { return t.param.Name == parentName })]
+					}
+					if isHeld {
+						list = fmt.Sprintf(held.list, url.PathEscape(parent.id))
+					}
+					id, byName, err := a.resolveParam(ctx, s, p, targets[i].given, parent, list)
 					if err != nil {
 						return err
 					}
@@ -921,16 +930,26 @@ func humanBytes(n int64) string {
 
 // resolveName turns a resource's id or name into its id. byName reports a name match.
 func (a *App) resolveName(ctx context.Context, s *session, resource, value string) (id string, byName bool, err error) {
-	return a.resolveParam(ctx, s, cmdspec.Param{Resource: resource}, value, nil)
+	return a.resolveParam(ctx, s, cmdspec.Param{Resource: resource}, value, nil, "")
 }
 
-// resolveParam is resolveName for a path parameter. With a parent (p.Within set),
-// only a row whose p.Within field holds the parent's id is accepted: an id
-// elsewhere is refused, and a name matches only there.
-func (a *App) resolveParam(ctx context.Context, s *session, p cmdspec.Param, value string, parent *target) (id string, byName bool, err error) {
+// heldParams are the path parameters looked up in what their parent holds, not in
+// the resource's own list. The API accepts detaching a key the VM does not hold, so
+// a name looked up in the caller's keys could succeed and leave a same-named key on.
+var heldParams = map[string]struct{ param, parent, list string }{
+	"detachVmSshKey": {param: "keyId", parent: "id", list: "/v1/vms/%s/ssh-keys"},
+}
+
+// resolveParam is resolveName for a path parameter. With a parent, an id or name
+// outside it is refused and a failed list is an error: either p.Within is the row
+// field that must hold the parent's id, or list holds only the parent's rows.
+func (a *App) resolveParam(ctx context.Context, s *session, p cmdspec.Param, value string, parent *target, list string) (id string, byName bool, err error) {
 	r, ok := genResources[p.Resource]
 	if !ok {
 		return value, false, nil
+	}
+	if list != "" {
+		r.List = list
 	}
 	if parent == nil && r.IDPattern != "" && regexp.MustCompile(r.IDPattern).MatchString(value) {
 		return value, false, nil
@@ -949,10 +968,14 @@ func (a *App) resolveParam(ctx context.Context, s *session, p cmdspec.Param, val
 		fmt.Fprintf(a.Stderr, "Cannot list %ss to look up %q (%v); using it as an id.\n", r.Noun, value, err)
 		return value, false, nil
 	}
-	inParent := func(v any) bool { return parent == nil || field(v, p.Within) == parent.id }
+	inParent := func(v any) bool { return p.Within == "" || field(v, p.Within) == parent.id }
 	where := ""
 	if parent != nil {
-		where = fmt.Sprintf(" in --%s %s", parent.param.Flag, parent.given)
+		preposition := "in"
+		if list != "" {
+			preposition = "on"
+		}
+		where = fmt.Sprintf(" %s --%s %s", preposition, parent.param.Flag, parent.given)
 	}
 	var matches []any
 	for _, raw := range rows {

@@ -146,7 +146,10 @@ func TestNoContentSaysDoneOnlyOnATerminal(t *testing.T) {
 	for _, tty := range []bool{true, false} {
 		h := signedIn(t)
 		h.tty = tty
-		canned(h, map[string]fakeapi.Canned{"DELETE /v1/vms/vm-1/ssh-keys/k1": {Status: 204}})
+		canned(h, map[string]fakeapi.Canned{
+			"GET /v1/vms/vm-1/ssh-keys":       {Body: `{"data":[{"id":"k1","name":"laptop"}]}`},
+			"DELETE /v1/vms/vm-1/ssh-keys/k1": {Status: 204},
+		})
 		h.mustRun("vm", "ssh-key", "detach", "laptop", "--vm", "web-1", "--yes")
 		if strings.Contains(h.stderr.String(), "Done.") != tty || h.stdout.Len() != 0 {
 			t.Errorf("tty=%v: stdout %q stderr %q", tty, h.stdout, h.stderr)

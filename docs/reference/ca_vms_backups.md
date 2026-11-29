@@ -24,7 +24,7 @@ ca vms backups [flags]
 
 * [ca vms](ca_vms.md)	 - Manage virtual machines
 * [ca vms backups create](ca_vms_backups_create.md)	 - Back a virtual machine up now
-* [ca vms backups delete](ca_vms_backups_delete.md)	 - Forget one backup of a virtual machine
+* [ca vms backups delete](ca_vms_backups_delete.md)	 - Delete one backup of a virtual machine
 * [ca vms backups list](ca_vms_backups_list.md)	 - List a virtual machine's backups
 * [ca vms backups restore-sites](ca_vms_backups_restore-sites.md)	 - Manage restore-sites
 * [ca vms backups restore-to-new-vm](ca_vms_backups_restore-to-new-vm.md)	 - Restore a backup onto a new virtual machine

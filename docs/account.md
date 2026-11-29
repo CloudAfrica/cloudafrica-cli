@@ -5,7 +5,7 @@ The account, its projects and members, billing, and the activity log. Every comm
 
 ## Account
 
-`ca account get` shows the account you are signed in to, `ca account limits` its limits, and `ca account backup-retention` how long a deleted VM's newest backup is kept.
+`ca account get` shows the account you are signed in to, `ca account limits` its limits, and `ca account backup-retention` how long a deleted VM's newest backup is kept. `ca account ssh-keys list` shows the SSH keys on the account's VMs; see [Compute](compute.md).
 
 `ca activity list` shows the activity log. `--types` narrows it to kinds of resource, such as `vm,vpc`; `--subject-type` with `--subject-id` narrows it to one resource. `--types` and the subject pair do not mix.
 

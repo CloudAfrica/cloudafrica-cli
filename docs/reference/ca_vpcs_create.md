@@ -4,7 +4,7 @@ Create a VPC
 
 ### Synopsis
 
-Creates a VPC. It is refused when there is no capacity for it. Needs write:network.
+Creates a VPC. It is refused when there is no capacity for it, and for a service account token. Needs write:network.
 
 ```
 ca vpcs create [flags]

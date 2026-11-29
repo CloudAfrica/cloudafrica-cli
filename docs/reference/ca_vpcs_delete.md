@@ -4,7 +4,7 @@ Delete a VPC
 
 ### Synopsis
 
-Deletes the VPC and returns its address range to the pool. It cannot be undone. A VPC that a VM still uses is refused, without naming the VM: `ca vms list` and `ca vms nics list` find it. Needs protected:network.
+Deletes the VPC and returns its address range to the pool. It cannot be undone. A VPC that a VM still uses is refused, without naming the VM: `ca vms list` and `ca vms nics list` find it. A service account token is refused. Needs protected:network.
 
 ```
 ca vpcs delete VPC [flags]

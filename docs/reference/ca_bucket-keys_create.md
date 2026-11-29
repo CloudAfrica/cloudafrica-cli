@@ -4,7 +4,7 @@ Create an object storage access key
 
 ### Synopsis
 
-Creates an access key, attached to a bucket with --bucket-resource-id or account-wide without it. The secret is printed once, here; `ca bucket-keys reveal-secret` shows it again. A name another key holds is refused, and so is a key past the account's key limit. If ca fails without an answer, run `ca bucket-keys list` before trying again: a second run can create a second live key. Needs protected:s3.
+Creates an access key, attached to a bucket with --bucket-resource-id or account-wide without it. The secret is printed once, here; `ca bucket-keys reveal-secret` shows it again, except to a service account token. A name another key holds is refused, and so is a key past the account's key limit. If ca fails without an answer, run `ca bucket-keys list` before trying again: a second run can create a second live key. Needs protected:s3.
 
 ```
 ca bucket-keys create [flags]
