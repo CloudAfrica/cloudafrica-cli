@@ -148,6 +148,12 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	if endpoint == "" {
 		endpoint = DefaultEndpoint
 	}
+	// A new profile takes CLOUDAFRICA_ENDPOINT, else DefaultEndpoint, so a hint
+	// that suggests one must carry a stored endpoint along.
+	newProfileLogin := "ca auth login --profile <name>"
+	if a.envEndpoint() == "" && endpoint != DefaultEndpoint {
+		newProfileLogin = "CLOUDAFRICA_ENDPOINT=" + endpoint + " " + newProfileLogin
+	}
 	hc := a.authHTTP()
 	meta, err := auth.Discover(ctx, hc, endpoint)
 	if err != nil {
@@ -202,7 +208,7 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 				err: fmt.Errorf("%w: sign-in was declined for account %s (the page refused it, or you pressed Deny)",
 					auth.ErrLoginRequired, accountID),
 				hint: "That is the account this profile is signed in to. To use another account, open it in the " +
-					"portal and sign in under a new profile with `ca auth login --profile <name>`; `" +
+					"portal and sign in under a new profile with `" + newProfileLogin + "`; `" +
 					profileCmd("ca auth logout", name) + "` removes this profile.",
 			}
 		}
@@ -227,7 +233,7 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		return used, a.rejectSession(ctx, p, fmt.Errorf("%w: asked to sign in to account %s but the session is for %s; "+
 			"nothing was saved", auth.ErrLoginRequired, accountID, orUnknown(acct.id)),
 			"One profile holds one account: open the account you want in the portal, then sign in under its own "+
-				"profile with `ca auth login --profile <name>`. An older gateway ignores --account.")
+				"profile with `"+newProfileLogin+"`. An older gateway ignores --account.")
 	default:
 		p.AccountID, p.AccountName = acct.id, acct.name
 	}

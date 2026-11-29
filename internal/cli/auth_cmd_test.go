@@ -346,6 +346,20 @@ func TestLoginRefusedStoredAccountHintNamesTheProfile(t *testing.T) {
 	}
 }
 
+// A new profile would go to the default endpoint, so the hint carries the stored one.
+func TestLoginRefusedStoredAccountHintKeepsTheEndpoint(t *testing.T) {
+	h := newHarness(t)
+	h.seed("globex", protected(), time.Now().Add(time.Hour))
+	delete(h.env, "CLOUDAFRICA_ENDPOINT")
+	h.fake.DenyConsent = true
+	if code := h.run("auth", "login", "--profile", "globex"); code != ExitAuth {
+		t.Fatalf("exit %d, stderr %s", code, h.stderr)
+	}
+	if s := h.stderr.String(); !strings.Contains(s, "`CLOUDAFRICA_ENDPOINT="+h.fake.URL+" ca auth login --profile <name>`") {
+		t.Errorf("stderr: %s", s)
+	}
+}
+
 // The same endpoint spelled differently is the same endpoint.
 func TestLoginReusesTheProfileAccountForTheSameOriginSpelledDifferently(t *testing.T) {
 	h := newHarness(t)
