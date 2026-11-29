@@ -49,8 +49,8 @@ func (a *App) authCmd() *cobra.Command {
 		Long: "Sign in through the browser and store the session in a profile. With --device, or by default over " +
 			"SSH and on Linux or BSD without a display, ca prints a URL and a code to use in a browser on any " +
 			"machine; --no-device keeps the browser on this one. With one account, the sign-in is for it. One " +
-			"profile holds one account: with several, open the account you want in the portal, in the browser " +
-			"that approves the sign-in, then sign in under its own --profile. --account names the account by id " +
+			"profile holds one account: with several, the sign-in is for the account open in the portal in " +
+			"the browser that approves it, so open it there first, then sign in under its own --profile. --account names the account by id " +
 			"instead. Signing in again to a profile stays in the account it is signed in to. Approving a " +
 			"sign-in that holds a protected: scope also allows protected actions such as vms delete, for the " +
 			"account's elevation window; choose a Write level or lower on the consent page to leave them off.",

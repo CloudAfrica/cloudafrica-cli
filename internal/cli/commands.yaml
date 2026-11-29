@@ -358,8 +358,8 @@ operations:
     long: >-
       Deletes the bucket and every object in it. It cannot be undone, and the name can never be used
       again. --confirm-bucket-name must spell the bucket's name exactly as `ca buckets list` shows it. A
-      second delete while one is running is refused. Needs read:s3 as well, because the API looks the bucket
-      up in your bucket list, even by id. Needs protected:s3.
+      second delete while one is running is refused. Needs read:s3 as well: the bucket is found through your
+      bucket list, even by id. Needs protected:s3.
     flags:
       confirmBucketName: {help: "the bucket's name, spelled exactly as ca buckets list shows it"}
     example: ca buckets delete logs-7f3a --confirm-bucket-name logs-7f3a
@@ -375,7 +375,7 @@ operations:
     long: >-
       Turns versioning on. It cannot be turned off again, and ca cannot suspend it. Do not suspend it from
       an S3 client either: a known storage fault can corrupt a suspended bucket. Needs protected:s3. Needs
-      read:s3 as well, because the API looks the bucket up in your bucket list, even by id.
+      read:s3 as well: the bucket is found through your bucket list, even by id.
     path: buckets versioning set
     positional: id
     example: ca buckets versioning set logs-7f3a --mode enabled
@@ -424,8 +424,8 @@ operations:
     long: >-
       Prints a URL that downloads the object, or the version --version-id names, with no other
       credentials, for about a minute. Treat it as a secret while it works. A missing key, an unknown
-      version, or a delete marker is refused. Needs protected:s3, and read:s3 as well, because the API looks
-      the bucket up in your bucket list, even by id.
+      version, or a delete marker is refused. Needs protected:s3, and read:s3 as well: the bucket is found
+      through your bucket list, even by id.
     path: buckets objects download-url
     positional: id
     flags:
@@ -440,7 +440,7 @@ operations:
       exactly as given, because they are signed into the URL, and exactly --content-length bytes. A key
       that already exists is refused. On a bucket with versioning on, a later write to the key becomes a
       new version and keeps this one. For a larger file or an overwrite, use an S3 client with a bucket
-      key. Needs read:s3 as well, because the API looks the bucket up in your bucket list, even by id.
+      key. Needs read:s3 as well: the bucket is found through your bucket list, even by id.
     path: buckets objects upload-url
     positional: id
     flags:
@@ -464,8 +464,8 @@ operations:
       Replaces every lifecycle rule with the rules you send; an empty list removes them all. Send the
       rules `ca buckets lifecycle get` returned as basedOn: the change is refused when the stored rules
       differ, or when you leave basedOn out and the bucket has rules. --replace-unsupported skips that
-      check and replaces whatever is stored. Needs protected:s3, and read:s3 as well, because the API looks
-      the bucket up in your bucket list, even by id. Enabling a rule, or --replace-unsupported, also needs a paired
+      check and replaces whatever is stored. Needs protected:s3, and read:s3 as well: the bucket is found
+      through your bucket list, even by id. Enabling a rule, or --replace-unsupported, also needs a paired
       sign-in or token. Prints the rules as stored.
     flags:
       replaceUnsupported: {help: "replace whatever is stored, without the basedOn check; always needs a paired sign-in or token"}
@@ -486,8 +486,8 @@ operations:
       Replaces every CORS rule with the rules you send; an empty list removes them all. Send the rules `ca
       buckets cors get` returned as basedOn: the change is refused when the stored rules differ, or when
       you leave basedOn out and the bucket has rules. Prints the rules as stored.
-      Needs protected:s3, but no pairing, and read:s3 as well, because the API looks the bucket up in your
-      bucket list, even by id.
+      Needs protected:s3, but no pairing, and read:s3 as well: the bucket is found through your bucket list,
+      even by id.
     path: buckets cors set
     positional: id
     example: |
@@ -521,15 +521,15 @@ operations:
     apiText: "07579e1be0b3"
     long: >-
       Gives the key its permission (read or full) on the bucket, and rewrites the bucket's policy to name
-      it. Needs read:s3 as well, because the API looks the bucket up in your bucket list, even by id. Needs protected:s3.
+      it. Needs read:s3 as well: the bucket is found through your bucket list, even by id. Needs protected:s3.
     path: bucket-keys grant
     positional: keyId
     example: ca bucket-keys grant ci --bucket logs-7f3a
   revokeBucketKeyBucketAccess:
     apiText: "73b2e3e27b26"
     long: >-
-      Rewrites the bucket's policy without the key; the key stays in the account. Needs read:s3 as well,
-      because the API looks the bucket up in your bucket list, even by id. Needs protected:s3.
+      Rewrites the bucket's policy without the key; the key stays in the account. Needs read:s3 as well:
+      the bucket is found through your bucket list, even by id. Needs protected:s3.
     path: bucket-keys revoke
     positional: keyId
     example: ca bucket-keys revoke ci --bucket logs-7f3a

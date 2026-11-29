@@ -4,7 +4,7 @@ Grant a key access to a bucket
 
 ### Synopsis
 
-Gives the key its permission (read or full) on the bucket, and rewrites the bucket's policy to name it. Needs read:s3 as well, because the API looks the bucket up in your bucket list, even by id. Needs protected:s3.
+Gives the key its permission (read or full) on the bucket, and rewrites the bucket's policy to name it. Needs read:s3 as well: the bucket is found through your bucket list, even by id. Needs protected:s3.
 
 ```
 ca bucket-keys grant BUCKET_KEY [flags]
