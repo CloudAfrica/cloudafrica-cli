@@ -20,21 +20,21 @@ profile. A command that needs a scope the sign-in lacks says which, and how to a
 ### Several accounts
 
 One profile holds one account. When you belong to several, the sign-in is for the account open in the
-portal in the browser that approves it. With no portal session in that browser, it goes to another of
-your accounts or is refused. So open the account in the portal in that browser first, then sign in
-under its own profile:
+portal in the browser that approves it. With a code, that is the browser you enter the code in, on
+whichever machine that is. With no portal session in that browser, the sign-in goes to another of your
+accounts or is refused. So open the account in the portal in that browser first, then sign in under
+its own profile:
 
 ```sh
 ca auth login --profile globex
 ```
 
-Check the account `ca` prints after "Signed in to". If it is the wrong one, run
-`ca auth logout --profile globex` and try again with the right account open.
+The consent page names the account before you press Allow. If it is the wrong one, press Deny. If you
+already allowed it, run `ca auth logout --profile globex` and sign in again.
 
-With a code, the browser that approves is the one you enter the code in, on whichever machine that is.
-`--account` names the account by id instead, for a first sign-in. A later `ca auth login` on the same
-profile and endpoint stays in the account that profile is signed in to. If the session comes back for
-another account, `ca` saves nothing and exits 4.
+`--account` names the account by id instead, and moves a signed-in profile to it. Without it, a later
+`ca auth login` on the same profile and endpoint stays in the account that profile is signed in to. If
+the session comes back for another account than the one named, `ca` saves nothing and exits 4.
 
 ### Signing in from another machine
 
