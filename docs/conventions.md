@@ -8,7 +8,9 @@ Every command follows these, and every command has `--help`.
   (`--vpc-resource-id`, `--bucket-resource-id`) is sent as given and needs the id: `ca vpcs get main -q`
   prints it. A name that matches nothing is refused; one that matches several is refused with
   their ids. When the names cannot be listed (the credential lacks the scope, say), the value is used as
-  an id.
+  an id. Two kinds of value are looked up on the resource that holds them: the SSH key of
+  `vms ssh-keys detach` on the VM, and a VIP in its VPC. There, an id or name that is not found is
+  refused, and so is the command when the list cannot be read.
 - **Waiting.** A command that starts an operation waits for it, printing progress on a terminal, and
   exits 1 if it fails. `--no-wait` prints the operation and returns; `ca operations wait` follows it later.
 - **Confirmation.** Deletes and protected actions ask first on a terminal; off a terminal they need

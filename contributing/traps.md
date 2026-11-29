@@ -51,7 +51,9 @@ Author misses the PR review caught. Check these before opening a PR.
   Run `ca <cmd> --help` for each override; a backticked span in help becomes the pflag metavar (#13).
 - **A remedy string is a claim about another command.** The reveal-secret hint said to delete the
   key; the API refuses to delete the master key, which is the one most likely revealed. Check the
-  remedy against the API contract and test it on the case that triggers it (#13).
+  remedy against the API contract and test it on the case that triggers it (#13). A re-pin can falsify one:
+  the API began refusing service accounts on `reveal-secret` while a hint still sent them there, so grep help,
+  hints and docs for each operation whose description changed (CA-5686).
 - **Copy no helper by hand.** k8s inlined vm's 202 handling and drifted; reuse or factor it.
 - **A dependency bump checks what the dependency reports.** cloudafrica-go v0.2.0 kept `Version`
   at 0.1.0, so `ca` 0.2.0 printed the wrong SDK; `TestSDKVersionMatchesGoMod` now pins it, and run
@@ -152,3 +154,9 @@ Author misses the PR review caught. Check these before opening a PR.
 - **A hint that suggests a new profile gets a new profile's defaults.** "Sign in under a new profile" dropped a
   stored non-default endpoint, since a new profile takes CLOUDAFRICA_ENDPOINT or the default. Run the suggested
   command as written from the state that printed it (#29, Copilot).
+- **Resolve a name against what the target holds when the API accepts a no-op.** `vms ssh-keys detach <name>`
+  looked among the caller's keys, so it could report success and leave another member's same-named key on the VM
+  (CA-5686).
+- **An exception to a general rule edits the rule.** A command that stops following `docs/conventions.md` leaves
+  that page false; grep `docs/*.md` for the rule, not only for the command (CA-5686).
+

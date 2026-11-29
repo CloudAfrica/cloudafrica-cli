@@ -10,8 +10,10 @@ One row per panel round. `rule` = the loop rule in force; origin = where the fin
 | CA-5701 | 2 (fix-gate) | c35c7ca | advisory | 1 / 2 | reconcile-critic 3/3 | legacy |
 | CA-5710 sign-in for one or several accounts | 1 | 83bd166 | gating | 2 / 1 | silent-failure 0/0, code-quality 2/2, comments 2/2, tests 0/0, senior-generalist 1/1 | ship-pr (any gating round) |
 | CA-5710 | 2 (fix-gate) | 4781336 | advisory | 1 / 1 | reconcile-critic 2/2 | ship-pr |
+| CA-5686 `account ssh-keys list` | 1 | f13bfaa | gating | 5 / 4, +1 pre-existing | silent-failure 2/2, code-quality 3/2, comments 3/3, tests 1/1, senior-generalist 3/3 | ship-pr (any gating round) |
+| CA-5686 | 2 (fix-gate) | f43eddc | advisory | 1 / 0 | reconcile-critic 1/1 | ship-pr |
 
-criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code=18 of 18` plus its own tag; round 2 `review:reconcile-critic=6 of 6`. CA-5701: the same in both rounds. CA-5710: the same in both rounds.
+criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code=18 of 18` plus its own tag; round 2 `review:reconcile-critic=6 of 6`. CA-5701: the same in both rounds. CA-5710: the same in both rounds. CA-5686: the same in both rounds.
 
 ## Author misses (what the self-check had to do)
 
@@ -20,3 +22,6 @@ criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code
 - Numeric and universal claims written in the rewrite were false ("Three flags", "each with its own example", "every VM"), and round 2 caught the replacement ("one example per section") as false again: the sweep grepped the old wording, never counted the new claim. Test the replacement claim, not the old text.
 - The rule was applied to some `example: |` blocks, not all. Sweep the class, not the reported instances.
 - The panel was first dispatched on an uncommitted tree and returned a false clean (`hasChanges:false`). Commit before dispatching in a cross-repo ship.
+- A re-pin brought new API refusals and only the new command was read: a hint and a doc still sent a service account to `reveal-secret`. Grep help, hints and docs for each operation whose description changed.
+- `vms ssh-keys detach <name>` resolved among the caller's keys while the API accepts a detach of a key the VM does not hold. For each write by name, ask what the API does when the resolved id is not on the target.
+- The fix for that left the general "names or ids" rule in `docs/conventions.md` false. The sweep grepped call sites, not the prose rule the change makes an exception to.
