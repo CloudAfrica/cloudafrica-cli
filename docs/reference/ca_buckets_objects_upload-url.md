@@ -4,7 +4,7 @@ Mint a short-lived URL that uploads one new object
 
 ### Synopsis
 
-Prints a URL and headers to upload one new object of at most 25 MiB. The PUT must send every header exactly as given, because they are signed into the URL, and exactly --content-length bytes. A key that already exists is refused. On a bucket with versioning on, a later write to the key becomes a new version and keeps this one. For a larger file or an overwrite, use an S3 client with a bucket key. Needs read:s3 as well, because ca looks the bucket up in your bucket list.
+Prints a URL and headers to upload one new object of at most 25 MiB. The PUT must send every header exactly as given, because they are signed into the URL, and exactly --content-length bytes. A key that already exists is refused. On a bucket with versioning on, a later write to the key becomes a new version and keeps this one. For a larger file or an overwrite, use an S3 client with a bucket key. Needs read:s3 as well: the bucket is found through your bucket list, even by id.
 
 ```
 ca buckets objects upload-url BUCKET [flags]

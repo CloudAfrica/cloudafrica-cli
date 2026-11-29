@@ -4,7 +4,7 @@ Delete a bucket and everything in it
 
 ### Synopsis
 
-Deletes the bucket and every object in it. It cannot be undone, and the name can never be used again. --confirm-bucket-name must spell the bucket's name exactly as `ca buckets list` shows it. A second delete while one is running is refused. Needs read:s3 as well, because ca looks the bucket up in your bucket list. Needs protected:s3.
+Deletes the bucket and every object in it. It cannot be undone, and the name can never be used again. --confirm-bucket-name must spell the bucket's name exactly as `ca buckets list` shows it. A second delete while one is running is refused. Needs read:s3 as well: the bucket is found through your bucket list, even by id. Needs protected:s3.
 
 Waits for the operation to finish; --no-wait prints it and returns.
 
