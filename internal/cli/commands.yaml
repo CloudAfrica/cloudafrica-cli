@@ -249,11 +249,17 @@ operations:
     long: >-
       Makes the VM a server for the virtual IP's address and lets the VIP's traffic reach it. The platform
       does not choose a holder, so the guest must configure the address itself. Adding a member again
-      changes nothing. A VIP or a VM the platform manages, or a VIP with no VPC, is refused. Needs protected:network and access to both the VM and the VIP's VPC.
+      changes nothing. A VM the platform manages, or a VIP with no VPC, is refused. Needs protected:network
+      and access to both the VM and the VIP's VPC.
     path: vms vips add
     example: |
       ca vms vips add lb1 --vm web-01
   removeVmFromVip:
+    apiText: "a7c427214473"
+    long: >-
+      Takes the VM out of the virtual IP's servers, so the VIP's traffic stops reaching it. The network
+      permits it no longer needs come off shortly after the operation completes. What `ca vms vips add` refuses,
+      this refuses too. Needs protected:network and access to both the VM and the VIP's VPC.
     path: vms vips remove
   addPlacementGroupMember:
     apiText: "8f1788e18ee4"

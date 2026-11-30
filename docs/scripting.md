@@ -29,33 +29,34 @@ ca vms list -o json | jq -r '.[] | select(.status == "running") | .name'
 
 ## Acting on many resources
 
-Feed a list into a loop. This shuts down every running VM whose name starts with `ci-`, and stops at
-the first failure:
+Read the list first, then loop over it. This shuts down every running VM whose name starts with
+`ci-`, and stops at the first failure, including a failure to list:
 
 ```bash
+vms=$(ca vms list -o json) || exit
 while read -r vm; do
   ca vms shutdown "$vm" || exit
-done < <(ca vms list -o json | jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .name')
+done < <(jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .name' <<<"$vms")
 ```
 
-Use `< <(...)` rather than a pipe into `while`: in a pipe the loop runs in a subshell, so its `exit`
-ends the loop but not the script.
+Reading the list into a variable lets `|| exit` see its exit code, which a pipe or `< <(...)` hides.
+Feeding the loop with `< <(...)` rather than a pipe keeps it out of a subshell, so its `exit` ends the
+script and not only the loop.
 
 ## Checking that a resource exists
 
-A name that matches nothing exits 2, so a script can create a resource only when it is missing:
+Count the matches in the list, and create the resource only when there are none:
 
 ```bash
-ca vpcs get main -q >/dev/null 2>&1
-case $? in
-  0) ;;
-  2) ca vpcs create --name main >/dev/null || exit ;;
-  *) echo "cannot look up VPC main" >&2; exit 1 ;;
-esac
+vpcs=$(ca vpcs list -o json) || exit
+n=$(jq '[.[] | select(.name == "main")] | length' <<<"$vpcs") || exit
+if [ "$n" -eq 0 ]; then
+  ca vpcs create --name main >/dev/null || exit
+fi
 ```
 
-Exit 2 also covers a mistyped flag, so test the command once by hand. An id that is not found exits 1,
-like any other API error.
+Do not branch on the exit code of `ca vpcs get main` instead. A name that matches nothing exits 2, but
+so does a name that matches several VPCs, and so does a mistyped flag.
 
 ## Waiting
 
@@ -120,15 +121,21 @@ flags only.
 
 ## Secrets
 
-`bucket-keys create` prints the secret key only once. Keep the whole answer, because the access key is
-in it too:
+`bucket-keys create` prints the secret key with the new key. `ca bucket-keys reveal-secret` shows it
+again, except to a service account token. Keep the whole answer, because the access key is in it too:
 
 ```bash
+bucket=$(ca buckets get logs-7f3a -q) || exit
 created=$(ca bucket-keys create --name ci-uploads --access-type full \
-    --bucket-resource-id "$(ca buckets get logs-7f3a -q)" --yes -o json) || exit
-export AWS_ACCESS_KEY_ID=$(jq -r .key.accessKey <<<"$created")
-export AWS_SECRET_ACCESS_KEY=$(jq -r .secretKey <<<"$created")
+    --bucket-resource-id "$bucket" --yes -o json) || exit
+AWS_ACCESS_KEY_ID=$(jq -er .key.accessKey <<<"$created") || exit
+AWS_SECRET_ACCESS_KEY=$(jq -er .secretKey <<<"$created") || exit
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 ```
+
+Put each value in a variable first, with `|| exit`. Written inline as `"$(ca ...)"` inside another
+command, a failed lookup leaves the flag empty and the outer command runs anyway. `export X=$(...)`
+hides the exit code the same way, so assign first and export after.
 
 A download URL from `ca buckets objects download-url` works for about a minute with no other
 credentials, so fetch it straight away:

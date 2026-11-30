@@ -164,5 +164,6 @@ Author misses the PR review caught. Check these before opening a PR.
   `TestHelpSpeaksCLI` once it is generated into a command's help. Give that command a `long:` in CLI words in
   `commands.yaml` (#31, author).
 - **Hiding an unreleased feature hides every mention of it.** `cmd.Hidden` drops the reference pages, but the
-  hand-written `docs/*.md`, other commands' help and `auth.md`'s table still name it. Grep for the feature's
-  name across `docs/` and `commands.yaml`, not only for its command.
+  hand-written `docs/*.md`, other commands' help and `auth.md`'s table still name it.
+  `TestHiddenCommandsAreNotNamed` catches a `ca <hidden>` spelling; grep `docs/` and `commands.yaml` for the
+  feature's plain name too, which no test sees.

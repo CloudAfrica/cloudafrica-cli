@@ -4,7 +4,7 @@ Take a VM out of a VIP's members
 
 ### Synopsis
 
-Requires protected:network, and manage access to both the VM and the VIP's VPC. Withdraws the VM's declaration; the permits it no longer needs come off shortly after the operation completes, and traffic to the VIP stops reaching the VM. Refuses as bind does.
+Takes the VM out of the virtual IP's servers, so the VIP's traffic stops reaching it. The network permits it no longer needs come off shortly after the operation completes. What `ca vms vips add` refuses, this refuses too. Needs protected:network and access to both the VM and the VIP's VPC.
 
 Waits for the operation to finish; --no-wait prints it and returns.
 
