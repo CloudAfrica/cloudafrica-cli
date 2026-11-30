@@ -3,7 +3,7 @@
 `ca` behaves the same in a script as at a terminal, with three differences: it prints JSON instead of
 a table, it prints no progress, and it asks no questions. A delete or protected action that would ask
 at a terminal needs `--yes` off one. The [conventions](conventions.md) and the
-[exit codes](conventions.md#exit-codes) apply throughout.
+[exit codes](conventions.md#exit-codes) apply throughout. The examples are for bash.
 
 ## Ids and fields
 
@@ -27,6 +27,36 @@ A list prints every page as one JSON array:
 ca vms list -o json | jq -r '.[] | select(.status == "running") | .name'
 ```
 
+## Acting on many resources
+
+Feed a list into a loop. This shuts down every running VM whose name starts with `ci-`, and stops at
+the first failure:
+
+```bash
+while read -r vm; do
+  ca vms shutdown "$vm" || exit
+done < <(ca vms list -o json | jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .name')
+```
+
+Use `< <(...)` rather than a pipe into `while`: in a pipe the loop runs in a subshell, so its `exit`
+ends the loop but not the script.
+
+## Checking that a resource exists
+
+A name that matches nothing exits 2, so a script can create a resource only when it is missing:
+
+```bash
+ca vpcs get main -q >/dev/null 2>&1
+case $? in
+  0) ;;
+  2) ca vpcs create --name main >/dev/null || exit ;;
+  *) echo "cannot look up VPC main" >&2; exit 1 ;;
+esac
+```
+
+Exit 2 also covers a mistyped flag, so test the command once by hand. An id that is not found exits 1,
+like any other API error.
+
 ## Waiting
 
 A command that starts an operation waits for it and exits 1 if it fails, so `set -e` or `|| exit`
@@ -38,21 +68,99 @@ vm=$(ca vms create --name web-01 --datacenter <datacenter-slug> --image <image-i
     --vcpu 2 --ram-gib 4 --boot-disk-gib 40 --ssh-key laptop --public-ip --accept-terms -q) || exit
 ```
 
-`--timeout` sets how long to wait; running out of time exits 3 and leaves the operation running. To
-start several operations at once, pass `--no-wait`, collect the operation ids, and wait for each:
+When it returns, the VM is built and the public IP can be read:
 
 ```sh
-op1=$(ca vms reboot web-01 --no-wait -q)
-op2=$(ca vms reboot web-02 --no-wait -q)
-ca operations wait "$op1" && ca operations wait "$op2"
+ip=$(ca vms get "$vm" -o json | jq -r .publicIp)
+ssh <user>@"$ip"
+```
+
+`--timeout` sets how long to wait. Running out of time exits 3 and leaves the operation running. To
+run several operations at once, pass `--no-wait`, which prints the operation id with `-q`. Then wait
+for each:
+
+```bash
+ops=()
+for vm in web-01 web-02 web-03; do
+  op=$(ca vms reboot "$vm" --no-wait -q) || exit
+  ops+=("$op")
+done
+for op in "${ops[@]}"; do
+  ca operations wait "$op" || exit
+done
+```
+
+## Handling exit codes
+
+Without `set -e`, a script can act on each [exit code](conventions.md#exit-codes):
+
+```bash
+ca vms start web-01 --timeout 5m
+case $? in
+  0) ;;
+  3) echo "web-01 is still starting; check it with: ca vms get web-01" >&2 ;;
+  4) echo "not signed in: run ca auth login, or set CLOUDAFRICA_TOKEN" >&2; exit 4 ;;
+  5) echo "protected action refused: pair the token, or check its scopes" >&2; exit 5 ;;
+  *) exit 1 ;;
+esac
+```
+
+## Request bodies
+
+`-d @-` reads the JSON body from stdin, so `jq` can build it from shell variables and quote them
+correctly:
+
+```sh
+jq -n --arg name web --arg desc "built by $USER" '{name: $name, description: $desc}' |
+  ca vpcs create -d @-
+```
+
+`-d @file.json` reads it from a file. Flags given with `-d` override its fields. `vms create` takes
+flags only.
+
+## Secrets
+
+`bucket-keys create` prints the secret key only once. Keep the whole answer, because the access key is
+in it too:
+
+```bash
+created=$(ca bucket-keys create --name ci-uploads --access-type full \
+    --bucket-resource-id "$(ca buckets get logs-7f3a -q)" --yes -o json) || exit
+export AWS_ACCESS_KEY_ID=$(jq -r .key.accessKey <<<"$created")
+export AWS_SECRET_ACCESS_KEY=$(jq -r .secretKey <<<"$created")
+```
+
+A download URL from `ca buckets objects download-url` works for about a minute with no other
+credentials, so fetch it straight away:
+
+```sh
+url=$(ca buckets objects download-url logs-7f3a --key reports/q3.pdf --yes -q) &&
+  curl -fsS -o q3.pdf "$url"
+```
+
+[Object storage](object-storage.md) has the upload example.
+
+## Paging by hand
+
+A list follows every page by default. To fetch one page at a time, pass `--limit`. The answer is the
+API's page, with the rows in `data` and the next page's cursor in `nextCursor`:
+
+```bash
+cursor=
+while :; do
+  page=$(ca vms list --limit 50 ${cursor:+--cursor "$cursor"} -o json) || exit
+  jq -r '.data[].name' <<<"$page"
+  cursor=$(jq -r '.nextCursor // empty' <<<"$page")
+  [ -n "$cursor" ] || break
+done
 ```
 
 ## Retrying
 
 Only run a write again once you know the first one failed. When `ca` exits without an answer from the
-API, a timeout or a dropped connection say, the write may still have happened, and running it again
-can do it twice. Check first: `ca vms get web-01` after a create, or `ca operations get` with the
-operation id.
+API (after a timeout or a dropped connection, say), the write may still have happened, and running it
+again can do it twice. Check first: `ca vms get web-01` after a create, `ca bucket-keys list` after
+`bucket-keys create`, or `ca operations get` with the operation id.
 
 ## In CI
 
@@ -60,10 +168,24 @@ A pipeline signs in with `CLOUDAFRICA_TOKEN`, an API token from the portal, whic
 profile. A token without `protected:` scopes needs no pairing and works until it expires. For protected
 actions such as `vms delete`, use a service account with the `protected:` scope, which needs no
 pairing either, or pair a personal token before each run with `ca auth elevate`.
-[Scripts and CI](auth.md#scripts-and-ci) has the steps. A teardown job then runs:
+[Scripts and CI](auth.md#scripts-and-ci) has the steps.
 
-```sh
-ca vms delete web-01 --yes
+A GitHub Actions job that installs a fixed release of `ca` and tears down a VM:
+
+```yaml
+jobs:
+  teardown:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDAFRICA_TOKEN: ${{ secrets.CLOUDAFRICA_TOKEN }}
+    steps:
+      - name: Install ca
+        run: |
+          curl -fsSL https://github.com/CloudAfrica/cloudafrica-cli/releases/latest/download/install.sh |
+            CA_VERSION=v0.13.1 CA_INSTALL_DIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Delete the VM
+        run: ca vms delete web-01 --yes
 ```
 
 Exit code 5 means the token is not paired, or lacks the scope: pair it again, and check the token's

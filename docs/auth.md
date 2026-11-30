@@ -7,7 +7,7 @@
 | Working at a terminal | `ca auth login` |
 | A script that reads and changes resources | An [API token](#getting-an-api-token) with no `protected:` scopes. It needs no pairing. |
 | An unattended job that runs protected actions, such as deletes | A [service account](#which-tokens-need-pairing) with the `protected:` scopes it needs |
-| A person running protected actions from a script, or kubectl | A personal token, [paired](#pairing-a-personal-token) with `ca auth elevate` |
+| A person running protected actions from a script | A personal token, [paired](#pairing-a-personal-token) with `ca auth elevate` |
 
 ## Signing in
 
