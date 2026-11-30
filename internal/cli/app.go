@@ -319,6 +319,8 @@ func (a *App) Root() *cobra.Command {
 	}
 	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd())
 	a.addGenerated(root)
+	// Hidden from help and the reference until internal DNS is offered in production; it still runs.
+	child(child(root, "vpcs"), "internal-dns").Hidden = true
 	return root
 }
 

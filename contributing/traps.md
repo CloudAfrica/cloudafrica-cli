@@ -160,3 +160,10 @@ Author misses the PR review caught. Check these before opening a PR.
 - **An exception to a general rule edits the rule.** A command that stops following `docs/conventions.md` leaves
   that page false; grep `docs/*.md` for the rule, not only for the command (CA-5686).
 
+- **An SDK bump can bring a REST route into help.** A new API description that names `GET /v1/...` fails
+  `TestHelpSpeaksCLI` once it is generated into a command's help. Give that command a `long:` in CLI words in
+  `commands.yaml` (#31, author).
+- **Hiding an unreleased feature hides every mention of it.** `cmd.Hidden` drops the reference pages, but the
+  hand-written `docs/*.md`, other commands' help and `auth.md`'s table still name it.
+  `TestHiddenCommandsAreNotNamed` catches a `ca <hidden>` spelling; grep `docs/` and `commands.yaml` for the
+  feature's plain name too, which no test sees.

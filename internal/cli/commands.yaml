@@ -249,12 +249,17 @@ operations:
     long: >-
       Makes the VM a server for the virtual IP's address and lets the VIP's traffic reach it. The platform
       does not choose a holder, so the guest must configure the address itself. Adding a member again
-      changes nothing. A VIP owned by a Kubernetes LoadBalancer Service, a VM the platform manages, or a
-      VIP with no VPC is refused. Needs protected:network and access to both the VM and the VIP's VPC.
+      changes nothing. A VM the platform manages, or a VIP with no VPC, is refused. Needs protected:network
+      and access to both the VM and the VIP's VPC.
     path: vms vips add
     example: |
       ca vms vips add lb1 --vm web-01
   removeVmFromVip:
+    apiText: "a7c427214473"
+    long: >-
+      Takes the VM out of the virtual IP's servers, so the VIP's traffic stops reaching it. The network
+      permits it no longer needs come off shortly after the operation completes. What `ca vms vips add` refuses,
+      this refuses too. Needs protected:network and access to both the VM and the VIP's VPC.
     path: vms vips remove
   addPlacementGroupMember:
     apiText: "8f1788e18ee4"
@@ -535,8 +540,9 @@ operations:
     flags:
       bucketResourceId: {help: "the id of the bucket to attach the key to (ca buckets get NAME -q prints it), not its name; omit for an account-level key"}
     example: |
-      # -q prints the secret key, not the id
-      SECRET=$(ca bucket-keys create --name ci --access-type read --bucket-resource-id "$(ca buckets get logs-7f3a -q)" --yes -q)
+      # -q prints the secret key, not the id. Look the bucket up first, so a failed lookup stops here
+      BUCKET=$(ca buckets get logs-7f3a -q) &&
+        SECRET=$(ca bucket-keys create --name ci --access-type read --bucket-resource-id "$BUCKET" --yes -q)
   revealBucketKeySecret:
     apiText: "972350ce8bdf"
     short: Show a key's secret

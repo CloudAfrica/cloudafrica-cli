@@ -203,6 +203,23 @@ func TestEveryTopLevelCommandHasASection(t *testing.T) {
 	}
 }
 
+// Features not yet offered in production stay out of help and the reference, but still run.
+func TestUnreleasedGroupsAreHidden(t *testing.T) {
+	root := treeRoot()
+	for _, path := range [][]string{{"k8s"}, {"vpcs", "internal-dns"}} {
+		c, _, err := root.Find(path)
+		if err != nil || c.Name() != path[len(path)-1] {
+			t.Fatalf("ca %v not found: %v", path, err)
+		}
+		if !c.Hidden {
+			t.Errorf("ca %v is shown in help", path)
+		}
+		if !c.HasSubCommands() {
+			t.Errorf("ca %v has no commands", path)
+		}
+	}
+}
+
 // A positional is named for the singular noun, under a plural group.
 func TestPositionalNamesAreSingular(t *testing.T) {
 	root := treeRoot()

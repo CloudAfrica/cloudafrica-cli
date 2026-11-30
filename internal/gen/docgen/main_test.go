@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -375,5 +376,57 @@ func TestExamplesResolve(t *testing.T) {
 	}
 	if examples < 50 {
 		t.Fatalf("found %d examples: the walk is wrong", examples)
+	}
+}
+
+// ownPage is the page each hidden group keeps for when it ships; no other page may name it.
+var ownPage = map[string]string{"ca k8s": "kubernetes.md"}
+
+// A hidden command stays unnamed on hand-written pages and in the help of every shown command.
+func TestHiddenCommandsAreNotNamed(t *testing.T) {
+	r := root()
+	var all []*cobra.Command
+	commands(r, true, &all)
+	var spellings, groups []string
+	for _, c := range all {
+		if !c.Hidden || c.Parent().Hidden {
+			continue
+		}
+		groups = append(groups, c.CommandPath())
+		parent := strings.TrimSuffix(c.CommandPath(), c.Name())
+		for _, n := range append([]string{c.Name()}, c.Aliases...) {
+			spellings = append(spellings, parent+n)
+		}
+	}
+	for _, want := range []string{"ca k8s", "ca vpcs internal-dns"} {
+		if !slices.Contains(groups, want) {
+			t.Fatalf("%s is not hidden; hidden groups: %v", want, groups)
+		}
+	}
+	named := func(where, text string) {
+		for _, s := range spellings {
+			words := strings.Fields(s)
+			for i := range words {
+				words[i] = regexp.QuoteMeta(words[i])
+			}
+			if regexp.MustCompile(strings.Join(words, `\s+`) + `\b`).MatchString(text) {
+				if g := strings.Fields(s); ownPage[strings.Join(g[:2], " ")] == where {
+					continue
+				}
+				t.Errorf("%s names the hidden %q", where, s)
+			}
+		}
+	}
+	for _, page := range handWritten(t) {
+		data, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		named(filepath.Base(page), string(data))
+	}
+	var shown []*cobra.Command
+	commands(r, false, &shown)
+	for _, c := range shown {
+		named(c.CommandPath()+" help", c.Short+"\n"+c.Long+"\n"+c.Example)
 	}
 }
