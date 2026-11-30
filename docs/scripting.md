@@ -34,17 +34,15 @@ Read the list first, then loop over it. This shuts down every running VM whose n
 
 ```bash
 vms=$(ca vms list -o json) || exit
-while read -r id; do
+ids=$(jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .id' <<<"$vms") || exit
+for id in $ids; do
   ca vms shutdown "$id" || exit
-done < <(jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .id' <<<"$vms")
+done
 ```
 
-The loop passes ids rather than names. An id reaches the API as given, while each name is looked up
-in the VM list again, and a name two VMs share is refused.
-
-Reading the list into a variable lets `|| exit` see its exit code, which a pipe or `< <(...)` hides.
-Feeding the loop with `< <(...)` rather than a pipe keeps it out of a subshell, so its `exit` ends the
-script and not only the loop.
+Each step goes into a variable with `|| exit`, because a pipe or `< <(...)` hides the exit code of
+the command feeding it. The loop passes ids rather than names. An id reaches the API as given, while
+each name is looked up in the VM list again, and a name two VMs share is refused.
 
 ## Checking that a resource exists
 
@@ -160,8 +158,8 @@ API's page, with the rows in `data` and the next page's cursor in `nextCursor`:
 cursor=
 while :; do
   page=$(ca vms list --limit 50 ${cursor:+--cursor "$cursor"} -o json) || exit
-  jq -r '.data[].name' <<<"$page"
-  cursor=$(jq -r '.nextCursor // empty' <<<"$page")
+  jq -r '.data[].name' <<<"$page" || exit
+  cursor=$(jq -r '.nextCursor // empty' <<<"$page") || exit
   [ -n "$cursor" ] || break
 done
 ```
