@@ -4,7 +4,7 @@ List the SSH keys linked to a virtual machine
 
 ### Synopsis
 
-List the SSH keys linked to a virtual machine
+Lists every SSH key linked to the VM, whoever owns it. `ca account ssh-keys list` shows the keys across the account's VMs, with their owners.
 
 ```
 ca vms ssh-keys list [flags]

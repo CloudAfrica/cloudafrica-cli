@@ -210,6 +210,11 @@ operations:
     path: vms public-ips detach
     example: |
       ca vms public-ips detach "$(ca vms public-ips list --vm web-01 -q)" --vm web-01
+  listVmSshKeys:
+    apiText: "ba43d38bbf80"
+    long: >-
+      Lists every SSH key linked to the VM, whoever owns it. `ca account ssh-keys list` shows the keys
+      across the account's VMs, with their owners.
   attachVmSshKey:
     apiText: "cdb12e65d2b7"
     long: >-
@@ -218,7 +223,7 @@ operations:
     example: |
       ca vms ssh-keys attach laptop --vm web-01
   detachVmSshKey:
-    apiText: "55bfdb14e880"
+    apiText: "509954d82bbc"
     long: >-
       Stops the key being installed on this VM. The key is not deleted. SSH_KEY is the name or id of any
       key on the VM, whoever owns it; `ca vms ssh-keys list` shows them. A key that is not on the VM is
