@@ -34,10 +34,13 @@ Read the list first, then loop over it. This shuts down every running VM whose n
 
 ```bash
 vms=$(ca vms list -o json) || exit
-while read -r vm; do
-  ca vms shutdown "$vm" || exit
-done < <(jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .name' <<<"$vms")
+while read -r id; do
+  ca vms shutdown "$id" || exit
+done < <(jq -r '.[] | select(.status == "running" and (.name | startswith("ci-"))) | .id' <<<"$vms")
 ```
+
+The loop passes ids rather than names. An id reaches the API as given, while each name is looked up
+in the VM list again, and a name two VMs share is refused.
 
 Reading the list into a variable lets `|| exit` see its exit code, which a pipe or `< <(...)` hides.
 Feeding the loop with `< <(...)` rather than a pipe keeps it out of a subshell, so its `exit` ends the
@@ -189,6 +192,7 @@ jobs:
     steps:
       - name: Install ca
         run: |
+          set -o pipefail
           curl -fsSL https://github.com/CloudAfrica/cloudafrica-cli/releases/latest/download/install.sh |
             CA_VERSION=v0.13.1 CA_INSTALL_DIR="$HOME/.local/bin" sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
