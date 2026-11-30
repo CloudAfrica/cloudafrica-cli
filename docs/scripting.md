@@ -72,7 +72,8 @@ vm=$(ca vms create --name web-01 --datacenter <datacenter-slug> --image <image-i
 When it returns, the VM is built and the public IP can be read:
 
 ```sh
-ip=$(ca vms get "$vm" -o json | jq -r .publicIp)
+details=$(ca vms get "$vm" -o json) || exit
+ip=$(jq -er .publicIp <<<"$details") || exit
 ssh <user>@"$ip"
 ```
 

@@ -540,8 +540,9 @@ operations:
     flags:
       bucketResourceId: {help: "the id of the bucket to attach the key to (ca buckets get NAME -q prints it), not its name; omit for an account-level key"}
     example: |
-      # -q prints the secret key, not the id
-      SECRET=$(ca bucket-keys create --name ci --access-type read --bucket-resource-id "$(ca buckets get logs-7f3a -q)" --yes -q)
+      # -q prints the secret key, not the id. Look the bucket up first, so a failed lookup stops here
+      BUCKET=$(ca buckets get logs-7f3a -q) &&
+        SECRET=$(ca bucket-keys create --name ci --access-type read --bucket-resource-id "$BUCKET" --yes -q)
   revealBucketKeySecret:
     apiText: "972350ce8bdf"
     short: Show a key's secret

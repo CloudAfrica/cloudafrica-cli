@@ -13,8 +13,9 @@ ca bucket-keys create [flags]
 ### Examples
 
 ```
-  # -q prints the secret key, not the id
-  SECRET=$(ca bucket-keys create --name ci --access-type read --bucket-resource-id "$(ca buckets get logs-7f3a -q)" --yes -q)
+  # -q prints the secret key, not the id. Look the bucket up first, so a failed lookup stops here
+  BUCKET=$(ca buckets get logs-7f3a -q) &&
+    SECRET=$(ca bucket-keys create --name ci --access-type read --bucket-resource-id "$BUCKET" --yes -q)
 ```
 
 ### Options

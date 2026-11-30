@@ -405,7 +405,11 @@ func TestHiddenCommandsAreNotNamed(t *testing.T) {
 	}
 	named := func(where, text string) {
 		for _, s := range spellings {
-			if regexp.MustCompile(regexp.QuoteMeta(s) + `\b`).MatchString(text) {
+			words := strings.Fields(s)
+			for i := range words {
+				words[i] = regexp.QuoteMeta(words[i])
+			}
+			if regexp.MustCompile(strings.Join(words, `\s+`) + `\b`).MatchString(text) {
 				if g := strings.Fields(s); ownPage[strings.Join(g[:2], " ")] == where {
 					continue
 				}
