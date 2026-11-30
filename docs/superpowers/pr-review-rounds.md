@@ -12,6 +12,9 @@ One row per panel round. `rule` = the loop rule in force; origin = where the fin
 | CA-5710 | 2 (fix-gate) | 4781336 | advisory | 1 / 1 | reconcile-critic 2/2 | ship-pr |
 | CA-5686 `account ssh-keys list` | 1 | f13bfaa | gating | 5 / 4, +1 pre-existing | silent-failure 2/2, code-quality 3/2, comments 3/3, tests 1/1, senior-generalist 3/3 | ship-pr (any gating round) |
 | CA-5686 | 2 (fix-gate) | f43eddc | advisory | 1 / 0 | reconcile-critic 1/1 | ship-pr |
+| #31 bump cloudafrica-go v0.5.1 | 1 | b30666e | clean | 0 / 0 | silent-failure 0/0, code-quality 0/0, comments 0/0, tests 0/0, senior-generalist 0/0 | ship-pr (any gating round) |
+| #32 scripting examples; hide internal DNS | 1 | 0c250ab | gating | 9 / 1 | silent-failure 3/3, code-quality 1/1, comments 3/2, tests 1/1, senior-generalist 3/3 | ship-pr (any gating round) |
+| #32 | 2 (fix-gate) | f895e67 | advisory | 1 / 1, +1 pre-existing | reconcile-critic 3/2 | ship-pr |
 
 criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code=18 of 18` plus its own tag; round 2 `review:reconcile-critic=6 of 6`. CA-5701: the same in both rounds. CA-5710: the same in both rounds. CA-5686: the same in both rounds.
 
@@ -25,3 +28,5 @@ criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code
 - A re-pin brought new API refusals and only the new command was read: a hint and a doc still sent a service account to `reveal-secret`. Grep help, hints and docs for each operation whose description changed.
 - `vms ssh-keys detach <name>` resolved among the caller's keys while the API accepts a detach of a key the VM does not hold. For each write by name, ask what the API does when the resolved id is not on the target.
 - The fix for that left the general "names or ids" rule in `docs/conventions.md` false. The sweep grepped call sites, not the prose rule the change makes an exception to.
+
+- Script examples were checked with `bash -n` only, which proves syntax, not failure handling. Round 1, round 2 and both Copilot passes each found an exit code hidden by a pipe, `< <(...)`, an inline `"$(ca ...)"` or `export X=$(...)`. For each command in an example, ask what the next line does when it fails.
