@@ -4,8 +4,8 @@
 
 | Variable | Effect |
 |---|---|
-| `CLOUDAFRICA_TOKEN` | A user API token. Overrides any profile; see [Scripts and CI](auth.md#scripts-and-ci). |
-| `CLOUDAFRICA_ELEVATION` | The pairing secret `ca auth elevate` prints, sent with every request so a token may use protected actions. |
+| `CLOUDAFRICA_TOKEN` | An API token from the portal, personal or service account. Overrides any profile; see [Scripts and CI](auth.md#scripts-and-ci). |
+| `CLOUDAFRICA_ELEVATION` | The pairing secret `ca auth elevate` prints, sent with every request so a personal token may use protected actions. A service account does not need it. |
 | `CLOUDAFRICA_PROFILE` | The profile to use when `--profile` is not given (default `default`). |
 | `CLOUDAFRICA_ENDPOINT` | Another API endpoint; https, or http to a loopback address. A profile works only against the endpoint it signed in to. |
 

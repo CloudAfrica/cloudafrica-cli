@@ -45,4 +45,4 @@ ca operations wait <operation-id>
 | 2 | usage error, or `ca update` refused (a development build, or a directory it cannot write to) |
 | 3 | waiting for an operation timed out (`--timeout`), the pairing of `CLOUDAFRICA_TOKEN` by `ca auth elevate` was not confirmed in 5 minutes, or `ca update` timed out reaching GitHub |
 | 4 | not signed in, or the session ended (`ca auth login`) |
-| 5 | protected action refused: run `ca auth login` and approve it (the sign-in is not paired, or lacks the scope); with `CLOUDAFRICA_TOKEN`, run `ca auth elevate` |
+| 5 | protected action refused. A sign-in is not paired or lacks the scope: run `ca auth login` and approve it. A personal token is not paired or lacks the scope: check its scopes, then run `ca auth elevate`. A service account lacks the `protected:` scope. The message names the remedy. A service account with too little access exits 1. |

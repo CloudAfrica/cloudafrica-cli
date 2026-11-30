@@ -1,5 +1,14 @@
 # Signing in and protected actions
 
+## Which credential to use
+
+| You are | Use |
+|---|---|
+| Working at a terminal | `ca auth login` |
+| A script that reads and changes resources | An [API token](#getting-an-api-token) with no `protected:` scopes. It needs no pairing. |
+| An unattended job that runs protected actions, such as deletes | A [service account](#which-tokens-need-pairing) with the `protected:` scopes it needs |
+| A person running protected actions from a script, or kubectl | A personal token, [paired](#pairing-a-personal-token) with `ca auth elevate` |
+
 ## Signing in
 
 `ca auth login` signs in. It opens the browser, or prints a code on a machine without one. With one
@@ -11,8 +20,12 @@ account, that is all: the sign-in is for that account. These flags change it:
 
 `ca auth status` shows the selected profile's sign-in, `ca auth list` lists your profiles, and `ca auth logout` revokes the selected profile's session and deletes the profile.
 
-Tokens are stored per profile in the user config directory (`~/.config/cloudafrica/<profile>.json`
+Sign-ins are stored per profile in the user config directory (`~/.config/cloudafrica/<profile>.json`
 on Linux), mode 0600. Pick a profile with `--profile`, else `CLOUDAFRICA_PROFILE`, else `default`.
+
+A sign-in asks for every `read:` and `write:` scope `ca` uses except `write:billing`, and for
+`protected:compute`, `protected:network`, `protected:backup` and `protected:s3`. Ask for
+`protected:team`, `protected:billing` or `write:billing` with `--scope`.
 
 Scopes added with `--scope` are kept, and requested again by every later `ca auth login` on that
 profile. A command that needs a scope the sign-in lacks says which, and how to add it.
@@ -54,8 +67,8 @@ code signs them in as you. If the server cancels the sign-in because the code wa
 
 A protected action, such as `vms delete`, runs only for a sign-in or API token that is **paired**: a
 person allowed protected actions for it in the portal, as below. Its help says which `protected:`
-scope it needs. A pairing lasts for the **elevation window**, a period set by CloudAfrica; after it ends, pair
-again. A protected command that is refused as not paired exits 5 and prints the remedy.
+scope it needs. A pairing lasts for the **elevation window**, an hour by default, counted from when it was
+approved. CloudAfrica can change the window for everyone. After it ends, pair again. A protected command that is refused as not paired exits 5 and prints the remedy.
 
 Approving a sign-in that asks for a `protected:` scope, on the consent page, pairs it; signing out of
 the portal does not end the pairing. Connected apps → "Allow protected actions" in the portal pairs a
@@ -67,8 +80,54 @@ approving a `protected:` scope pairs it, then checks. With `CLOUDAFRICA_TOKEN` i
 
 ## Scripts and CI
 
-A script uses `CLOUDAFRICA_TOKEN`, a user API token, which overrides any profile. For protected actions
-the token must hold the protected scope, and a person pairs it before the run:
+A script or pipeline uses an API token instead of `ca auth login`. Put it in `CLOUDAFRICA_TOKEN`, which
+overrides any profile:
+
+```sh
+export CLOUDAFRICA_TOKEN=cak_...
+ca vms list
+```
+
+### Getting an API token
+
+Create one in the portal under **Developer → API Tokens → New API Token**. The portal asks for a second
+factor first. Then choose:
+
+- **Type.** A **personal token** acts as you, and loses its reach into the account when your access is
+  removed. A **service account** acts as itself and outlives whoever created it. Only an account
+  administrator can create one.
+- **Expiry.** 30 days, 90 days (the default), 1 year or Never. The token stops working at its expiry
+  or when it is revoked, whichever is first. Removing a person from the account revokes their personal
+  tokens for it.
+- **Scopes.** The commands the token may run. Each command's help names the scope it needs. Pick the
+  `read:` and `write:` scopes the job needs, and a `protected:` scope only if it runs protected actions.
+
+The secret is shown once. Store it in your secret manager or as a masked CI variable.
+
+A service account is created with **no access**. In the token list, open it and choose **Manage
+access**: Viewer reads, Operator also starts, stops and reboots VMs, and Admin also changes and deletes
+resources. Granting Admin asks for a second factor. A service account cannot hold billing, team or SSH
+key scopes, because those commands act for a person.
+
+### Which tokens need pairing
+
+A token with only `read:` and `write:` scopes needs nothing more. It works from creation until it
+expires, with no `ca auth elevate` and no elevation window. This is the token to use for a long-running
+job.
+
+A protected action, such as `vms delete`, also needs the `protected:` scope it names. Then:
+
+- A **service account** with the scope runs it without pairing. Its access level still applies: delete
+  needs Admin.
+- A **personal token** with the scope must also be paired by you before each run, and the pairing
+  lasts only for the elevation window, as below.
+
+So a job that runs protected actions unattended uses a service account. Give it only the `protected:`
+scopes the job needs.
+
+### Pairing a personal token
+
+A person pairs the token before the run:
 
 ```sh
 export CLOUDAFRICA_TOKEN=cak_...
@@ -91,8 +150,8 @@ without capturing it prints the secret to the terminal, where it stays in the sc
 
 `ca auth elevate` opens a portal page where the person steps up and confirms the code; it then prints
 only the pairing secret on stdout, which `ca` sends with every request while `CLOUDAFRICA_ELEVATION`
-is set. The pairing lasts for the account's elevation window. Run `ca auth elevate` again with the variable still set to pair the same value. The
-secret is useless without the token, but treat it as one: do not log it or commit it.
+is set. The pairing lasts for the elevation window. Run `ca auth elevate` again with the variable
+still set to pair the same value. The secret is useless without the token, but treat it as one: do not log it or commit it.
 
 ## Another endpoint
 

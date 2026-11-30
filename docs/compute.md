@@ -34,7 +34,7 @@ IP and `--extra-disk-gib` adds a data disk (repeatable, up to 8).
 For example, creating a VM:
 
 ```sh
-ca vms create --name web-01 --datacenter <dc-slug> --image <image-id> --vpc main \
+ca vms create --name web-01 --datacenter <datacenter-slug> --image <image-id> --vpc main \
   --vcpu 2 --ram-gib 4 --boot-disk-gib 40 --ssh-key laptop --accept-terms
 ```
 

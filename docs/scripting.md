@@ -56,10 +56,11 @@ operation id.
 
 ## In CI
 
-A pipeline signs in with `CLOUDAFRICA_TOKEN`, a user API token, which overrides any profile. For
-protected actions such as `vms delete`, a person pairs the token before the run with `ca auth elevate`
-and the pipeline stores the result as `CLOUDAFRICA_ELEVATION`; [Scripts and CI](auth.md#scripts-and-ci)
-has the steps. A teardown job then runs:
+A pipeline signs in with `CLOUDAFRICA_TOKEN`, an API token from the portal, which overrides any
+profile. A token without `protected:` scopes needs no pairing and works until it expires. For protected
+actions such as `vms delete`, use a service account with the `protected:` scope, which needs no
+pairing either, or pair a personal token before each run with `ca auth elevate`.
+[Scripts and CI](auth.md#scripts-and-ci) has the steps. A teardown job then runs:
 
 ```sh
 ca vms delete web-01 --yes

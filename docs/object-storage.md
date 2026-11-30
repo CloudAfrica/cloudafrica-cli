@@ -28,7 +28,7 @@ ca buckets objects list logs-7f3a --prefix reports/2026/
 
 `list` and `list-deleted` follow every page; `--limit N` prints one page. `-q` prints keys for `list`, every version id for `versions`, and the delete markers' version ids for `list-deleted`.
 
-The API moves an object's bytes through a short-lived URL, not through itself. `ca buckets objects download-url` mints a URL that downloads one object. The URL works for about a minute and needs no credentials; the command is a protected action, so sign in with protected scopes first. For example, downloading one object:
+The API moves an object's bytes through a short-lived URL, not through itself. `ca buckets objects download-url` mints a URL that downloads one object. The URL works for about a minute and needs no credentials; the command is a protected action, so allow protected actions when you approve the sign-in. For example, downloading one object:
 
 ```bash
 URL=$(ca buckets objects download-url logs-7f3a --key reports/q3.pdf --yes -q) &&

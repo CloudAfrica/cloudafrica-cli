@@ -71,7 +71,7 @@ cosign signature. To go back to an earlier release, rerun the install script wit
 
 ## Quick start
 
-This one is a walkthrough: run the commands in order, each after the one before it. Elsewhere in these docs, commands are described one by one.
+You need a CloudAfrica account: `ca auth login` signs in with it. This one is a walkthrough: run the commands in order, each after the one before it. Elsewhere in these docs, commands are described one by one.
 
 ```sh
 ca auth login
@@ -79,7 +79,7 @@ ca datacenters list
 ca os-images list
 ca vpcs create --name main
 ca ssh-keys create --name laptop --public-key "$(cat ~/.ssh/id_ed25519.pub)"
-ca vms create --name web-01 --datacenter <dc-slug> --image <image-id> --vpc main \
+ca vms create --name web-01 --datacenter <datacenter-slug> --image <image-id> --vpc main \
   --vcpu 2 --ram-gib 4 --boot-disk-gib 40 --ssh-key laptop --public-ip --accept-terms
 ca vms public-ips list --vm web-01
 ```
