@@ -201,9 +201,9 @@ func TestNameResolution(t *testing.T) {
 	}
 	// An id the pattern recognises is not looked up.
 	before := len(h.fake.ElevationHeaders)
-	h.mustRun("vm", "start", "00000000-0000-0000-0000-00000000000a", "--no-wait", "-q")
+	h.mustRun("vm", "start", "vm_4ieopygwn6", "--no-wait", "-q")
 	if n := len(h.fake.ElevationHeaders) - before; n != 1 {
-		t.Errorf("a UUID was looked up: %d requests", n)
+		t.Errorf("a short id was looked up: %d requests", n)
 	}
 }
 
@@ -534,7 +534,7 @@ func TestVpcVipResolvesWithinItsVpc(t *testing.T) {
 	canned(h, map[string]fakeapi.Canned{
 		"GET /v1/vips": {Body: `{"data":[
 			{"id":"vip-1","name":"lb1","vpcId":"vpc-1"},{"id":"vip-2","name":"lb1","vpcId":"vpc-2"},
-			{"id":"vip-3","name":"only-db","vpcId":"vpc-2"},
+			{"id":"vip-3","name":"only-db","vpcId":"vpc-2"},{"id":"vip_3333333333","name":"short","vpcId":"vpc-2"},
 			{"id":"vip-4","name":"twin","vpcId":"vpc-1"},{"id":"vip-5","name":"twin","vpcId":"vpc-1"}]}`},
 		"DELETE /v1/vpcs/vpc-1/vips/vip-1": {Status: 202, Body: `{"operationId":"op/vip-del"}`},
 	})
@@ -547,6 +547,9 @@ func TestVpcVipResolvesWithinItsVpc(t *testing.T) {
 		{"vip-3", "VIP vip-3 is not in --vpc web"},
 		{"twin", `2 VIPs in --vpc web have name "twin"`},
 		{"nope", `no VIP with id or name "nope" in --vpc web`},
+		// A short id is still checked against the VPC.
+		{"vip_2222222222", `no VIP with id or name "vip_2222222222" in --vpc web`},
+		{"vip_3333333333", "VIP vip_3333333333 is not in --vpc web"},
 	} {
 		h.stderr.Reset()
 		if code := h.run("vips", "delete", c.vip, "--vpc", "web", "--yes", "--no-wait"); code != ExitUsage {

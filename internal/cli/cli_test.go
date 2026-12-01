@@ -478,7 +478,7 @@ func TestDeleteWithoutYesOffTerminalIsUsageError(t *testing.T) {
 func TestAPIErrorExits1AndUsageExits2(t *testing.T) {
 	h := newHarness(t)
 	h.seed("default", compute(), time.Now().Add(time.Hour))
-	if code := h.run("vm", "get", "00000000-0000-0000-0000-000000000000"); code != ExitAPI {
+	if code := h.run("vm", "get", "vm_2222222222"); code != ExitAPI {
 		t.Errorf("404: exit = %d", code)
 	}
 	for _, args := range [][]string{{"vm", "get"}, {"bogus"}, {"vm", "bogus"}, {"vm", "list", "--nope"}, {"vm", "list", "-o", "xml"}} {

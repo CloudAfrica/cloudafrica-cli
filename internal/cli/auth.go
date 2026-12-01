@@ -184,10 +184,10 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		}
 	}
 	scopes := append(slices.Clone(defaultScopes), extras...)
-	accountID = strings.TrimSpace(accountID)
+	accountID = shortAccountID(strings.TrimSpace(accountID))
 	reused := false
 	if accountID == "" && old != nil && sameOrigin(old.Endpoint, endpoint) && old.AccountID != "" {
-		accountID, reused = old.AccountID, true
+		accountID, reused = shortAccountID(old.AccountID), true
 	}
 	signIn := auth.Login
 	used = flowLoopback

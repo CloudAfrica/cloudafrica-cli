@@ -934,8 +934,8 @@ func (a *App) resolveName(ctx context.Context, s *session, resource, value strin
 }
 
 // heldParams are the path parameters looked up in what their parent holds, not in
-// the resource's own list. The API accepts detaching a key the VM does not hold, so
-// a name looked up in the caller's keys could succeed and leave a same-named key on.
+// the resource's own list: the VM may hold another member's key, and a name looked
+// up in the caller's keys could find a same-named one the VM does not hold.
 var heldParams = map[string]struct{ param, parent, list string }{
 	"detachVmSshKey": {param: "keyId", parent: "id", list: "/v1/vms/%s/ssh-keys"},
 }

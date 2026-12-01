@@ -13,7 +13,7 @@ ca service-tokens revoke SERVICE_TOKENS_ID [flags]
 ### Examples
 
 ```
-  ca service-tokens revoke 0b3f9d52
+  ca service-tokens revoke tok_4ieopygwn6
 ```
 
 ### Options
