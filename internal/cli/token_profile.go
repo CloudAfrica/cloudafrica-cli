@@ -254,19 +254,31 @@ func (a *App) tokenProfileSession(name string, p *profile.Profile) (*session, er
 		return nil, usageErr(fmt.Errorf("profile %q holds no token; save one with `%s`", name,
 			profileCmd(a.exe()+" auth login --with-token --force", name)))
 	}
-	if !p.Expiry.IsZero() && !time.Now().Before(p.Expiry) {
-		return nil, &hintedError{
-			err: fmt.Errorf("%w: the token in profile %q expired at %s", auth.ErrLoginRequired, name,
-				p.Expiry.UTC().Format(time.RFC3339)),
-			hint: "Create a new token with `" + a.exe() + " service-tokens create`, or in the portal, and save it with `" +
-				profileCmd(a.exe()+" auth login --with-token --force", name) + "`.",
-		}
+	src := a.tokenProfileSource(name, p, time.Now)
+	if _, err := src.Token(context.Background()); err != nil {
+		return nil, err
 	}
-	c, err := a.newClient(p.Endpoint, cloudafrica.StaticToken(p.AccessToken), "")
+	c, err := a.newClient(p.Endpoint, src, "")
 	if err != nil {
 		return nil, err
 	}
 	return &session{name: name, endpoint: p.Endpoint, tokenProfile: true, scope: p.Scope, client: c}, nil
+}
+
+// tokenProfileSource supplies the token of profile name on every request, and refuses it once it has
+// expired: a client that outlives the session (`operations wait` polls) must not send an expired token.
+func (a *App) tokenProfileSource(name string, p *profile.Profile, now func() time.Time) cloudafrica.TokenSource {
+	return cloudafrica.TokenSourceFunc(func(context.Context) (string, error) {
+		if !p.Expiry.IsZero() && !now().Before(p.Expiry) {
+			return "", &hintedError{
+				err: fmt.Errorf("%w: the token in profile %q expired at %s", auth.ErrLoginRequired, name,
+					p.Expiry.UTC().Format(time.RFC3339)),
+				hint: "Create a new token with `" + a.exe() + " service-tokens create`, or in the portal, and save it with `" +
+					profileCmd(a.exe()+" auth login --with-token --force", name) + "`.",
+			}
+		}
+		return p.AccessToken, nil
+	})
 }
 
 // printTokenProfileStatus is `ca auth status` for a profile that holds a token. It never prints the secret.

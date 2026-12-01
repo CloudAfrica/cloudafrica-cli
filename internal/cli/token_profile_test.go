@@ -2,11 +2,14 @@ package cli
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/CloudAfrica/cloudafrica-cli/internal/auth"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/fakeapi"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/profile"
 )
@@ -537,6 +540,42 @@ func TestSaveProfileFailureStillPrintsTheSecret(t *testing.T) {
 	}
 	if got := h.stdout.String(); got != "cak_saved-secret\n" {
 		t.Errorf("stdout = %q, want the secret, the only copy", got)
+	}
+}
+
+func TestSaveProfileFailureRecoveryCommandCarriesTheEndpoint(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a read-only directory does not stop root")
+	}
+	h := tokensHarness(t, savedToken)
+	delete(h.env, "CLOUDAFRICA_ENDPOINT")
+	if err := os.Chmod(h.store.Dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(h.store.Dir, 0o700) })
+	if code := h.run("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d",
+		"--save-profile", "ci"); code == 0 {
+		t.Fatalf("want an error\n%s", h.stderr)
+	}
+	want := "CLOUDAFRICA_ENDPOINT=" + h.fake.URL + " ca auth login --with-token --profile ci --force"
+	if !strings.Contains(h.stderr.String(), want) {
+		t.Errorf("stderr missing %q:\n%s", want, h.stderr)
+	}
+}
+
+func TestTokenProfileSourceRefusesTheTokenOnceItExpiresBetweenRequests(t *testing.T) {
+	a := &App{Exe: "ca"}
+	expiry := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	p := &profile.Profile{Type: profile.TypeToken, AccessToken: "cak_secret", Expiry: expiry}
+	now := expiry.Add(-time.Minute)
+	src := a.tokenProfileSource("ci", p, func() time.Time { return now })
+	if tok, err := src.Token(context.Background()); err != nil || tok != "cak_secret" {
+		t.Fatalf("before expiry: token %q, err %v", tok, err)
+	}
+	now = expiry
+	tok, err := src.Token(context.Background())
+	if tok != "" || !errors.Is(err, auth.ErrLoginRequired) || !strings.Contains(err.Error(), `profile "ci"`) {
+		t.Errorf("at expiry: token %q, err %v, want no token and a login-required error naming the profile", tok, err)
 	}
 }
 

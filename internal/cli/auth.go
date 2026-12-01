@@ -331,16 +331,21 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 
 // signInWouldReplaceToken refuses a sign-in over name, which holds the token profile tok.
 func (a *App) signInWouldReplaceToken(name string, tok *profile.Profile) *hintedError {
-	// A new profile takes CLOUDAFRICA_ENDPOINT, else DefaultEndpoint, so carry the token's endpoint along.
-	other := a.exe() + " auth login --profile <name>"
-	if a.envEndpoint() == "" && tok.Endpoint != DefaultEndpoint {
-		other = "CLOUDAFRICA_ENDPOINT=" + tok.Endpoint + " " + other
-	}
+	other := a.withEndpoint(a.exe()+" auth login --profile <name>", tok.Endpoint)
 	return &hintedError{
 		err: fmt.Errorf("profile %q holds an API token, and a sign-in would replace it", name),
 		hint: "Sign in under another profile with `" + other + "`, or run `" +
 			profileCmd(a.exe()+" auth logout", name) + "` first to remove the token.",
 	}
+}
+
+// withEndpoint is cmd run against endpoint. A new profile takes CLOUDAFRICA_ENDPOINT, else
+// DefaultEndpoint, so a command that must reach another endpoint carries it along.
+func (a *App) withEndpoint(cmd, endpoint string) string {
+	if a.envEndpoint() == "" && endpoint != DefaultEndpoint {
+		return "CLOUDAFRICA_ENDPOINT=" + endpoint + " " + cmd
+	}
+	return cmd
 }
 
 // profileCmd is cmd with --profile name, unless name is the default profile.

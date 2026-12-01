@@ -252,7 +252,7 @@ func (a *App) saveCreatedToken(ctx context.Context, s *session, name string, for
 		return &hintedError{
 			err: fmt.Errorf("the token was created but profile %q could not be saved: %w", name, err),
 			hint: "The secret is on stdout, the only copy: store it now, for example with `" +
-				a.exe() + " auth login --with-token --profile " + name + " --force`.",
+				a.withEndpoint(a.exe()+" auth login --with-token --profile "+name+" --force", s.endpoint) + "`.",
 		}
 	}
 	fmt.Fprintf(a.Stderr, "Created service token %s (id %s), valid until %s.\n"+
