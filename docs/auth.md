@@ -18,7 +18,7 @@ account, that is all: the sign-in is for that account. These flags change it:
 - `--scope` also requests a scope that login does not ask for by default, such as `write:billing`.
 - `--profile` signs in under another profile.
 
-`ca auth status` shows the selected profile's sign-in, `ca auth list` lists your profiles, and `ca auth logout` revokes the selected profile's session and deletes the profile.
+`ca auth status` shows the selected profile's sign-in or API token, `ca auth list` lists your profiles, and `ca auth logout` revokes the selected profile's session and deletes the profile. A profile that holds an API token is deleted but not revoked: [Putting a token on a server](automation.md#putting-a-token-on-a-server).
 
 Sign-ins are stored per profile in the user config directory (`~/.config/cloudafrica/<profile>.json`
 on Linux), mode 0600. Pick a profile with `--profile`, else `CLOUDAFRICA_PROFILE`, else `default`.
@@ -82,8 +82,8 @@ approving a `protected:` scope pairs it, then checks. With `CLOUDAFRICA_TOKEN` i
 ## Scripts and CI
 
 A script or pipeline uses an API token instead of `ca auth login`. Put it in `CLOUDAFRICA_TOKEN`, which
-overrides any profile. To create a service token from the command line, see [Automation with service
-tokens](automation.md):
+overrides any profile. To create a service token from the command line, or to keep one in a profile on a
+server (`ca auth login --with-token`), see [Automation with service tokens](automation.md):
 
 ```sh
 export CLOUDAFRICA_TOKEN=cak_...

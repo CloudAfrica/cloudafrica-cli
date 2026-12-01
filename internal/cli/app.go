@@ -77,6 +77,9 @@ type session struct {
 	name     string // profile name; "" for CLOUDAFRICA_TOKEN
 	endpoint string
 	envToken bool
+	// tokenProfile is set when the credential is the API token a profile stores: it is never refreshed,
+	// signed in again or paired, so an expired, revoked or under-scoped token needs a new one.
+	tokenProfile bool
 	// elevation is CLOUDAFRICA_ELEVATION for CLOUDAFRICA_TOKEN, else "".
 	elevation string
 	scope     string // the profile's granted scopes, space-separated; "" when unknown
@@ -158,6 +161,9 @@ func (a *App) session() (*session, error) {
 		return nil, usageErr(fmt.Errorf("profile %q is signed in to %s, but CLOUDAFRICA_ENDPOINT is %s; use a profile signed in there",
 			name, p.Endpoint, ep))
 	}
+	if p.IsToken() {
+		return a.tokenProfileSession(name, p)
+	}
 	src := &auth.Source{Store: a.Store, Name: name, HTTP: a.authHTTP(), Endpoint: p.Endpoint}
 	c, err := a.newClient(p.Endpoint, src, "")
 	if err != nil {
@@ -210,7 +216,7 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 		return err
 	}
 	err = fn(s)
-	if s.envToken || !a.TTY {
+	if s.envToken || s.tokenProfile || !a.TTY {
 		return err
 	}
 	signedIn := false
@@ -345,8 +351,12 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	code := ExitCode(err)
 	fmt.Fprintf(a.Stderr, "Error: %v\n", err)
 	envToken := strings.TrimSpace(a.Getenv("CLOUDAFRICA_TOKEN")) != ""
-	if hint := hint(err, envToken, envToken && strings.TrimSpace(a.Getenv(elevationEnv)) != ""); hint != "" {
-		fmt.Fprintln(a.Stderr, hint)
+	h := hint(err, envToken, envToken && strings.TrimSpace(a.Getenv(elevationEnv)) != "")
+	if name := a.tokenProfileName(); name != "" {
+		h = a.tokenProfileHint(err, name)
+	}
+	if h != "" {
+		fmt.Fprintln(a.Stderr, h)
 	}
 	return code
 }

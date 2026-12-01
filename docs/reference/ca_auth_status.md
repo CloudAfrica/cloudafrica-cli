@@ -1,6 +1,6 @@
 ## ca auth status
 
-Show the selected profile's sign-in
+Show the selected profile's sign-in or API token
 
 ```
 ca auth status [flags]

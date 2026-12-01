@@ -32,7 +32,19 @@ type Profile struct {
 	AccessToken  string    `json:"accessToken"`
 	Expiry       time.Time `json:"expiry"`
 	RefreshToken string    `json:"refreshToken,omitempty"`
+	// Type is "" for a browser or device sign-in and TypeToken for a stored API token. A token
+	// profile keeps the secret in AccessToken and its end of life in Expiry (zero: no expiry),
+	// has no refresh token, and is sent as a static bearer token, never paired.
+	Type string `json:"type,omitempty"`
+	// TokenID is the token's id, for a token profile whose API reported one.
+	TokenID string `json:"tokenId,omitempty"`
 }
+
+// TypeToken is the Type of a profile that holds an API token.
+const TypeToken = "token"
+
+// IsToken reports whether p holds an API token rather than a sign-in.
+func (p *Profile) IsToken() bool { return p != nil && p.Type == TypeToken }
 
 var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 

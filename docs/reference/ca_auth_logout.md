@@ -1,6 +1,6 @@
 ## ca auth logout
 
-Revoke the selected profile's session and delete the profile
+Delete the selected profile and revoke its sign-in (a stored API token is deleted but stays valid)
 
 ```
 ca auth logout [flags]

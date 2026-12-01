@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -48,12 +49,14 @@ func (a *App) authCmd() *cobra.Command {
 	cmd := group("auth", "Sign in, sign out and list profiles")
 	var extra []string
 	var accountID string
-	var device, noDevice bool
+	var device, noDevice, withToken, force bool
 	login := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in through the browser",
 		Example: "  ca auth login\n" +
-			"  ca auth login --profile globex",
+			"  ca auth login --profile globex\n" +
+			"  ca service-tokens create --name build-01 --scope read:compute --expires 90d \\\n" +
+			"    | ssh build-01 'ca auth login --with-token --profile ci'",
 		Long: "Sign in through the browser and store the session in a profile. With --device, or by default over " +
 			"SSH and on Linux or BSD without a display, ca prints a URL and a code to use in a browser on any " +
 			"machine; --no-device keeps the browser on this one. With one account, the sign-in is for it. One " +
@@ -63,9 +66,29 @@ func (a *App) authCmd() *cobra.Command {
 			"instead, and moves a signed-in profile to it. Without it, signing in again to a profile stays in " +
 			"the account it is signed in to. Approving a " +
 			"sign-in that holds a protected: scope also allows protected actions such as vms delete, for the " +
-			"account's elevation window; choose a Write level or lower on the consent page to leave them off.",
+			"account's elevation window; choose a Write level or lower on the consent page to leave them off.\n\n" +
+			"With --with-token it reads an API token from stdin instead, checks it against the API and stores it " +
+			"as the profile, which then sends it as CLOUDAFRICA_TOKEN would for a token that needs no pairing: a " +
+			"personal token with a protected: scope must be paired, so use CLOUDAFRICA_TOKEN for it. The token never " +
+			"goes on the command line, so it stays out of shell history. It replaces an existing profile only with " +
+			"--force.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if force && !withToken {
+				return usageErr(errors.New("--force is for --with-token"))
+			}
+			if withToken {
+				for _, f := range []string{"device", "no-device", "scope", "account"} {
+					if cmd.Flags().Changed(f) {
+						return usageErr(fmt.Errorf("--with-token cannot be used with --%s", f))
+					}
+				}
+				name, err := a.profileName()
+				if err != nil {
+					return err
+				}
+				return a.loginWithToken(cmd.Context(), name, force)
+			}
 			flow := flowAuto
 			switch {
 			case device && noDevice:
@@ -89,11 +112,14 @@ func (a *App) authCmd() *cobra.Command {
 		"profile is already signed in to)")
 	login.Flags().BoolVar(&device, "device", false, "sign in with a code, using a browser on any machine")
 	login.Flags().BoolVar(&noDevice, "no-device", false, "sign in through a browser on this machine")
+	login.Flags().BoolVar(&withToken, "with-token", false, "read an API token from stdin and store it as the profile")
+	login.Flags().BoolVar(&force, "force", false, "with --with-token, replace a profile that already exists")
 	elevate := &cobra.Command{
 		Use:     "elevate",
 		Short:   "Allow protected actions (such as vms delete) for this sign-in or API token",
 		Example: "  ca auth elevate",
-		Long: "Allow protected actions for the selected profile's sign-in. A sign-in that is already paired is " +
+		Long: "Allow protected actions for the selected profile's sign-in (a profile that holds an API token is " +
+			"refused: set CLOUDAFRICA_TOKEN to a personal token instead). A sign-in that is already paired is " +
 			"left alone; otherwise it signs in again with the profile's scopes, because approving a sign-in that " +
 			"holds a protected: scope on the consent page pairs it for the account's elevation window, and then " +
 			"checks that the sign-in is paired.\n\n" +
@@ -112,13 +138,17 @@ func (a *App) authCmd() *cobra.Command {
 			if s.envToken {
 				return a.elevate(cmd.Context(), s)
 			}
+			if s.tokenProfile {
+				return usageErr(fmt.Errorf("profile %q holds an API token, which `ca auth elevate` cannot pair from a "+
+					"profile: a service token needs no pairing; for a personal API token, set CLOUDAFRICA_TOKEN to it", s.name))
+			}
 			return a.elevateSignIn(cmd.Context(), s)
 		},
 	}
 
 	status := &cobra.Command{
 		Use:   "status",
-		Short: "Show the selected profile's sign-in",
+		Short: "Show the selected profile's sign-in or API token",
 		Args:  noArgs,
 		RunE:  func(*cobra.Command, []string) error { return a.authStatus() },
 	}
@@ -130,7 +160,7 @@ func (a *App) authCmd() *cobra.Command {
 	}
 	logout := &cobra.Command{
 		Use:   "logout",
-		Short: "Revoke the selected profile's session and delete the profile",
+		Short: "Delete the selected profile and revoke its sign-in (a stored API token is deleted but stays valid)",
 		Args:  noArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return a.logout(cmd.Context()) },
 	}
@@ -148,6 +178,9 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	old, err := a.loadForReplace(name)
 	if err != nil {
 		return used, err
+	}
+	if old.IsToken() {
+		return used, a.signInWouldReplaceToken(name, old)
 	}
 	endpoint := a.envEndpoint()
 	if endpoint == "" && old != nil {
@@ -267,6 +300,12 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	if cur, err := a.Store.Load(name); err == nil {
 		old = cur
 	}
+	// The browser flow ran without the lock: a token profile saved meanwhile is not ours to replace.
+	if old.IsToken() {
+		release()
+		herr := a.signInWouldReplaceToken(name, old)
+		return used, a.rejectSession(ctx, p, herr.err, herr.hint)
+	}
 	err = a.Store.Save(name, p)
 	release()
 	if err != nil {
@@ -288,6 +327,25 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	}
 	fmt.Fprintf(a.Stderr, "Signed in to %s as profile %q.\n", orUnknown(who), name)
 	return used, nil
+}
+
+// signInWouldReplaceToken refuses a sign-in over name, which holds the token profile tok.
+func (a *App) signInWouldReplaceToken(name string, tok *profile.Profile) *hintedError {
+	other := a.withEndpoint(a.exe()+" auth login --profile <name>", tok.Endpoint)
+	return &hintedError{
+		err: fmt.Errorf("profile %q holds an API token, and a sign-in would replace it", name),
+		hint: "Sign in under another profile with `" + other + "`, or run `" +
+			profileCmd(a.exe()+" auth logout", name) + "` first to remove the token.",
+	}
+}
+
+// withEndpoint is cmd run against endpoint. A new profile takes CLOUDAFRICA_ENDPOINT, else
+// DefaultEndpoint, so a command that must reach another endpoint carries it along.
+func (a *App) withEndpoint(cmd, endpoint string) string {
+	if a.envEndpoint() == "" && endpoint != DefaultEndpoint {
+		return "CLOUDAFRICA_ENDPOINT=" + endpoint + " " + cmd
+	}
+	return cmd
 }
 
 // profileCmd is cmd with --profile name, unless name is the default profile.
@@ -569,6 +627,9 @@ func (a *App) authStatus() error {
 	if err != nil {
 		return err
 	}
+	if p.IsToken() {
+		return a.printTokenProfileStatus(pr, name, p)
+	}
 	v := map[string]any{
 		"profile": name, "endpoint": p.Endpoint, "accountId": p.AccountID, "accountName": p.AccountName,
 		"scope": p.Scope, "accessTokenExpiry": p.Expiry.UTC().Format(time.RFC3339),
@@ -604,14 +665,16 @@ func (a *App) authList() error {
 	}
 	type row struct {
 		Profile      string `json:"profile"`
+		Type         string `json:"type,omitempty"`
 		Selected     bool   `json:"selected"`
 		AccountID    string `json:"accountId,omitempty"`
 		AccountName  string `json:"accountName,omitempty"`
 		Endpoint     string `json:"endpoint,omitempty"`
 		RefreshToken bool   `json:"refreshToken"`
+		Expiry       string `json:"expiresAt,omitempty"`
 		Error        string `json:"error,omitempty"`
 	}
-	res := output.Result{Headers: []string{"", "PROFILE", "ACCOUNT", "ENDPOINT", "REFRESH TOKEN"}}
+	res := output.Result{Headers: []string{"", "PROFILE", "TYPE", "ACCOUNT", "ENDPOINT", "REFRESH TOKEN", "EXPIRES"}}
 	var rows []row
 	for _, n := range names {
 		r := row{Profile: n, Selected: n == selected}
@@ -620,9 +683,15 @@ func (a *App) authList() error {
 			r.Error = err.Error()
 		} else {
 			r.AccountID, r.AccountName, r.Endpoint, r.RefreshToken = p.AccountID, p.AccountName, p.Endpoint, p.RefreshToken != ""
+			if p.IsToken() {
+				r.Type = profile.TypeToken
+				if !p.Expiry.IsZero() {
+					r.Expiry = p.Expiry.UTC().Format(time.RFC3339)
+				}
+			}
 		}
 		rows = append(rows, r)
-		mark, acct, refresh := "", r.AccountName, "yes"
+		mark, acct, refresh, kind, expires := "", r.AccountName, "yes", "sign-in", "-"
 		if r.Selected {
 			mark = "*"
 		}
@@ -632,10 +701,13 @@ func (a *App) authList() error {
 		if !r.RefreshToken {
 			refresh = "no"
 		}
-		if r.Error != "" {
-			acct, refresh = "(unreadable: "+r.Error+")", ""
+		if r.Type == profile.TypeToken {
+			kind, refresh, expires = "token", "-", cmp.Or(r.Expiry, "never")
 		}
-		res.Rows = append(res.Rows, []string{mark, n, acct, r.Endpoint, refresh})
+		if r.Error != "" {
+			acct, refresh, kind, expires = "(unreadable: "+r.Error+")", "", "", ""
+		}
+		res.Rows = append(res.Rows, []string{mark, n, kind, acct, r.Endpoint, refresh, expires})
 		res.IDs = append(res.IDs, n)
 	}
 	if rows == nil {
@@ -672,6 +744,13 @@ func (a *App) logout(ctx context.Context) error {
 		p = nil
 	case err != nil:
 		return err
+	}
+	if p.IsToken() {
+		if err := a.Store.Delete(name); err != nil {
+			return err
+		}
+		fmt.Fprintf(a.Stderr, "Removed profile %q.\n%s\n", name, tokenStillValid(a.exe(), p))
+		return nil
 	}
 	if p != nil && p.RefreshToken != "" {
 		if err := a.revokeOld(ctx, p); err != nil {
