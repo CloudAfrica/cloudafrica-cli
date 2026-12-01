@@ -90,16 +90,16 @@ aliases:
   service-tokens: []
 
 resources:
-  vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
-  vpc: {noun: VPC, list: /v1/vpcs, match: name}
-  vip: {noun: VIP, list: /v1/vips, match: name}
-  ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name}
-  placement-group: {noun: placement group, list: /v1/placement-groups, match: name}
-  bucket: {noun: bucket, list: /v1/buckets, match: name}
-  bucket-key: {noun: bucket key, list: /v1/bucket-keys, match: name}
-  project: {noun: project, list: /v1/projects, match: name}
-  member: {noun: member, list: /v1/members, match: email, id: userId}
-  support-ticket: {noun: support ticket, list: /v1/support/tickets, match: reference}
+  vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^vm_[2-9a-km-z]{10}$'}
+  vpc: {noun: VPC, list: /v1/vpcs, match: name, idPattern: '^vpc_[2-9a-km-z]{10}$'}
+  vip: {noun: VIP, list: /v1/vips, match: name, idPattern: '^vip_[2-9a-km-z]{10}$'}
+  ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name, idPattern: '^sshk_[2-9a-km-z]{10}$'}
+  placement-group: {noun: placement group, list: /v1/placement-groups, match: name, idPattern: '^pg_[2-9a-km-z]{10}$'}
+  bucket: {noun: bucket, list: /v1/buckets, match: name, idPattern: '^bkt_[2-9a-km-z]{10}$'}
+  bucket-key: {noun: bucket key, list: /v1/bucket-keys, match: name, idPattern: '^bkey_[2-9a-km-z]{10}$'}
+  project: {noun: project, list: /v1/projects, match: name, idPattern: '^prj_[2-9a-km-z]{10}$'}
+  member: {noun: member, list: /v1/members, match: email, id: userId, idPattern: '^usr_[2-9a-km-z]{10}$'}
+  support-ticket: {noun: support ticket, list: /v1/support/tickets, match: reference, idPattern: '^tkt_[2-9a-km-z]{10}$'}
 
 params:
   /v1/vms/{id}: {resource: vm}
@@ -781,10 +781,10 @@ operations:
   listServiceTokens:
     example: ca service-tokens list
   getServiceToken:
-    example: ca service-tokens get 0b3f9d52
+    example: ca service-tokens get tok_4ieopygwn6
   revokeServiceToken:
     path: service-tokens revoke
-    example: ca service-tokens revoke 0b3f9d52
+    example: ca service-tokens revoke tok_4ieopygwn6
   deleteProject:
     apiText: "b2878ead28f3"
     long: >-

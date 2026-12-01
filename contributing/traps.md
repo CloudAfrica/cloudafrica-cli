@@ -167,3 +167,5 @@ Author misses the PR review caught. Check these before opening a PR.
   hand-written `docs/*.md`, other commands' help and `auth.md`'s table still name it.
   `TestHiddenCommandsAreNotNamed` catches a `ca <hidden>` spelling; grep `docs/` and `commands.yaml` for the
   feature's plain name too, which no test sees.
+- **New data can make an old guard load-bearing.** Giving `vip` and `ssh-key` an `idPattern` made `parent == nil &&` in `resolveName` decide something for the first time, and no test failed without it. When a table entry gains a field, remove each condition that reads it and see which test fails.
+- **Convert a value at every source.** The long account id was shortened when read from the profile, not when given to `--account`. Convert where the sources meet.

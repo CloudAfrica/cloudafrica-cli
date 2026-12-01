@@ -13,7 +13,7 @@ ca service-tokens get SERVICE_TOKENS_ID [flags]
 ### Examples
 
 ```
-  ca service-tokens get 0b3f9d52
+  ca service-tokens get tok_4ieopygwn6
 ```
 
 ### Options

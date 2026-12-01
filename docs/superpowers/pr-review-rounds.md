@@ -35,3 +35,5 @@ criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code
 - Dropping the `:tokens` scopes from the default sign-in left docs, hints and a code comment that assumed the old default. Grep the scope names, not only the command, when a default changes.
 - A refusal hint and a re-login were fixed for `insufficient-scope` only. The `not-paired` refusal of the same command still took the device flow and dropped the scope. Enumerate every refusal a command can get, not the one the finding named.
 - `golangci-lint` (`forcetypeassert`) was not run before the first push, so CI failed on two test lines. It is not installed locally: run it, or expect CI to be the first lint.
+| CA-5717 short ids | 1 | 30b8a92 | gating | 2 / 0, 1 false positive | silent-failure 1/1, code-quality 2/1, comments 0/0, tests 1/1, senior-generalist (the --account finding) | legacy |
+| CA-5717 | 2 (fix-gate) | 6cc7eb8 | clean | 0 / 0, 1 false positive | reconcile-critic 1/0 | legacy |

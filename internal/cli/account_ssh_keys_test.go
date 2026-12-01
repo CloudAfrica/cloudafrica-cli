@@ -42,6 +42,8 @@ func TestDetachSSHKeyResolvesOnTheVM(t *testing.T) {
 		{value: "laptop"},
 		{value: foreignKeyID},
 		{value: "k1", refusal: `no SSH key with id or name "k1" on --vm web-1`},
+		// A short id is still looked up on the VM.
+		{value: "sshk_2222222222", refusal: `no SSH key with id or name "sshk_2222222222" on --vm web-1`},
 		{value: "twin", refusal: `2 SSH keys on --vm web-1 have name "twin"; give the id instead`},
 	} {
 		h := signedIn(t)
