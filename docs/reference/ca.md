@@ -33,6 +33,7 @@ ca [flags]
 * [ca os-images](ca_os-images.md)	 - List OS images
 * [ca placement-groups](ca_placement-groups.md)	 - Manage placement groups
 * [ca projects](ca_projects.md)	 - Manage projects
+* [ca service-tokens](ca_service-tokens.md)	 - Manage service-account tokens
 * [ca ssh-keys](ca_ssh-keys.md)	 - Manage SSH keys
 * [ca support](ca_support.md)	 - Raise and follow support tickets
 * [ca transactions](ca_transactions.md)	 - List invoices and credit notes

@@ -1,5 +1,7 @@
 github.com/CloudAfrica/cloudafrica-go v0.5.1 h1:0HoCbCcHvPOQJ/2vSE6xOYk+nu8gFHy5A0ryLbNOo9o=
 github.com/CloudAfrica/cloudafrica-go v0.5.1/go.mod h1:iovZIVlC6/9uyvJ/A8I3/lxbbRDm3R5yj+t2wzADbxU=
+github.com/CloudAfrica/cloudafrica-go v0.6.0 h1:/CWo10VsM49xeqt1/cnizydMJRZBmsSdQTU7XkUqTZE=
+github.com/CloudAfrica/cloudafrica-go v0.6.0/go.mod h1:ZP7Db5k5ugWJIPdnXH2cn3oQOWrGtmmXJ6rqMHiYigA=
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
