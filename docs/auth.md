@@ -14,7 +14,7 @@
 `ca auth login` signs in. It opens the browser, or prints a code on a machine without one. With one
 account, that is all: the sign-in is for that account. These flags change it:
 
-- `--device` always uses a code.
+- `--device` always uses a code. It cannot carry `protected:tokens`.
 - `--scope` also requests a scope that login does not ask for by default, such as `write:billing`.
 - `--profile` signs in under another profile.
 
@@ -23,9 +23,10 @@ account, that is all: the sign-in is for that account. These flags change it:
 Sign-ins are stored per profile in the user config directory (`~/.config/cloudafrica/<profile>.json`
 on Linux), mode 0600. Pick a profile with `--profile`, else `CLOUDAFRICA_PROFILE`, else `default`.
 
-A sign-in asks for every `read:` and `write:` scope `ca` uses except `write:billing`, and for
-`protected:compute`, `protected:network`, `protected:backup` and `protected:s3`. Ask for
-`protected:team`, `protected:billing` or `write:billing` with `--scope`.
+A sign-in asks for every `read:` and `write:` scope `ca` uses except `write:billing`, `read:tokens` and
+`write:tokens`, and for `protected:compute`, `protected:network`, `protected:backup` and
+`protected:s3`. Ask for `protected:team`, `protected:billing`, `write:billing` or the `tokens` scopes
+with `--scope`. `protected:tokens` needs `--no-device`: a device sign-in cannot hold it.
 
 Scopes added with `--scope` are kept, and requested again by every later `ca auth login` on that
 profile. A command that needs a scope the sign-in lacks says which, and how to add it.

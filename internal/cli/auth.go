@@ -27,8 +27,8 @@ import (
 // not enough for a protected action: the sign-in must also be paired, which
 // approving the consent page does (a CLOUDAFRICA_TOKEN is paired by `ca auth elevate`).
 //
-// The tokens scopes are left out: a sign-in that can list and revoke service tokens is asked for
-// by name (--scope), or by the re-login a `ca service-tokens` command answers its refusal with.
+// The tokens scopes are left out: a sign-in that can list, revoke or create service tokens asks for them
+// by name (--scope). A refusal from a `ca service-tokens` command names the scope to add.
 var defaultScopes = append(slices.DeleteFunc(slices.Clone(genScopes), func(s string) bool {
 	return strings.HasSuffix(s, ":tokens")
 }),
@@ -209,6 +209,9 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 				profileCmd(a.exe()+" auth login --no-device --scope "+protectedTokensScope, name))
 		}
 		// Only a stored choice from an earlier browser sign-in asks for it: leave it out here.
+		fmt.Fprintf(a.Stderr, "Note: a device sign-in cannot hold %s, so this one leaves it out. "+
+			"Creating service tokens needs `%s`.\n", protectedTokensScope,
+			profileCmd(a.exe()+" auth login --no-device --scope "+protectedTokensScope, name))
 		scopes = slices.DeleteFunc(scopes, func(sc string) bool { return sc == protectedTokensScope })
 	}
 	tok, err := signIn(ctx, hc, meta, auth.LoginOptions{

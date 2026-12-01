@@ -228,7 +228,11 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 		if !a.confirm("Sign in again now (`ca auth login`)?") {
 			return err
 		}
-		used, lerr := a.login(ctx, s.name, "", flowAuto, refusedScope(err))
+		flow := flowAuto
+		if refusedScope(err) == protectedTokensScope {
+			flow = flowLoopback
+		}
+		used, lerr := a.login(ctx, s.name, "", flow, refusedScope(err))
 		if lerr != nil {
 			return lerr
 		}

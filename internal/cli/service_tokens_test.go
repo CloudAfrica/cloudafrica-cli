@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,17 @@ func TestServiceTokenCreatePrintsOnlyTheSecretOnStdout(t *testing.T) {
 	}
 }
 
+// The secret is the whole output: -o and -q do not change it.
+func TestServiceTokenCreateIgnoresOutputFlags(t *testing.T) {
+	for _, flag := range [][]string{{"-o", "json"}, {"-q"}} {
+		h := tokensHarness(t, createdToken)
+		h.mustRun(append([]string{"service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d"}, flag...)...)
+		if got := h.stdout.String(); got != "cas_secret-value\n" {
+			t.Errorf("%v: stdout = %q, want the secret alone", flag, got)
+		}
+	}
+}
+
 func TestServiceTokenCreateOmitsUnsetLevelAndProject(t *testing.T) {
 	h := tokensHarness(t, createdToken)
 	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1h")
@@ -54,24 +66,104 @@ func TestServiceTokenCreateOmitsUnsetLevelAndProject(t *testing.T) {
 }
 
 func TestServiceTokenCreateRefusesBeforeAnyRequest(t *testing.T) {
-	for name, args := range map[string][]string{
-		"no expiry":      {"--name", "ci", "--scope", "read:compute"},
-		"over the cap":   {"--name", "ci", "--scope", "read:compute", "--expires", "366d"},
-		"hours over cap": {"--name", "ci", "--scope", "read:compute", "--expires", "8761h"},
-		"past date":      {"--name", "ci", "--scope", "read:compute", "--expires", "2020-01-01T00:00:00Z"},
-		"bad level":      {"--name", "ci", "--scope", "read:compute", "--expires", "1d", "--level", "root"},
-		"no scope":       {"--name", "ci", "--expires", "1d"},
-		"no name":        {"--scope", "read:compute", "--expires", "1d"},
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no expiry":      {[]string{"--name", "ci", "--scope", "read:compute"}, "--expires is required"},
+		"over the cap":   {[]string{"--name", "ci", "--scope", "read:compute", "--expires", "366d"}, "over the 365-day limit"},
+		"hours over cap": {[]string{"--name", "ci", "--scope", "read:compute", "--expires", "8761h"}, "over the 365-day limit"},
+		"past date":      {[]string{"--name", "ci", "--scope", "read:compute", "--expires", "2020-01-01T00:00:00Z"}, "in the past"},
+		"bad level":      {[]string{"--name", "ci", "--scope", "read:compute", "--expires", "1d", "--level", "root"}, `--level "root" is not one of`},
+		"no scope":       {[]string{"--name", "ci", "--expires", "1d"}, "scope"},
+		"no name":        {[]string{"--scope", "read:compute", "--expires", "1d"}, "name"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := tokensHarness(t, createdToken)
-			if code := h.run(append([]string{"service-tokens", "create"}, args...)...); code != 2 {
+			if code := h.run(append([]string{"service-tokens", "create"}, tc.args...)...); code != 2 {
 				t.Errorf("exit %d, want 2 (usage)\nstderr: %s", code, h.stderr)
+			}
+			if !strings.Contains(h.stderr.String(), tc.want) {
+				t.Errorf("stderr = %q, want it to contain %q", h.stderr, tc.want)
 			}
 			if len(h.fake.Bodies) != 0 || h.stdout.Len() != 0 {
 				t.Errorf("a request or output went out: %v %q", h.fake.Bodies, h.stdout)
 			}
 		})
+	}
+}
+
+// An API token cannot hold protected:tokens, so the refusal comes before the session and the
+// remedy is the browser sign-in, not "use a token that has it".
+func TestServiceTokenCreateRefusesAnEnvToken(t *testing.T) {
+	for name, tok := range map[string]string{"set": "cak_test", "padded": "  cak_test  "} {
+		t.Run(name, func(t *testing.T) {
+			h := tokensHarness(t, createdToken)
+			h.env["CLOUDAFRICA_TOKEN"] = tok
+			code := h.run("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+			s := h.stderr.String()
+			if code != 2 || !strings.Contains(s, "unset it and run `ca auth login --no-device --scope protected:tokens`") ||
+				strings.Contains(s, "use a token that has it") {
+				t.Errorf("exit %d, stderr %q", code, s)
+			}
+			if len(h.fake.Bodies) != 0 {
+				t.Errorf("a request went out: %v", h.fake.Bodies)
+			}
+		})
+	}
+	h := tokensHarness(t, createdToken)
+	h.env["CLOUDAFRICA_TOKEN"] = "  "
+	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+}
+
+// A sign-in without protected:tokens is refused as a step-up, and the remedy names the browser sign-in.
+func TestServiceTokenCreateWithoutProtectedTokensIsAStepUp(t *testing.T) {
+	h := newHarness(t)
+	h.seed("default", &fakeapi.Grant{Scopes: []string{"read:compute", "write:compute"}}, time.Now().Add(time.Hour))
+	h.fake.Require = map[string]string{"/v1/service-tokens": "protected:tokens"}
+	code := h.run("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+	if code != ExitStepUp {
+		t.Errorf("exit %d, want %d; stderr %s", code, ExitStepUp, h.stderr)
+	}
+	if s := h.stderr.String(); !strings.Contains(s, "ca auth login --no-device --scope protected:tokens") {
+		t.Errorf("stderr = %q, want the browser sign-in remedy", s)
+	}
+}
+
+// The interactive re-login must use the browser even where the automatic choice is the device flow.
+func TestServiceTokenCreateRelogsInWithTheBrowser(t *testing.T) {
+	h := newHarness(t)
+	h.seed("default", &fakeapi.Grant{Scopes: []string{"read:compute", "write:compute"}}, time.Now().Add(time.Hour))
+	h.fake.Require = map[string]string{"/v1/service-tokens": "protected:tokens"}
+	h.fake.Canned = map[string]fakeapi.Canned{"POST /v1/service-tokens": {Status: 201, Body: createdToken}}
+	h.env["SSH_CONNECTION"] = "1 2 3 4"
+	h.tty = true
+	h.stdin = "y\n"
+	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+	if len(h.fake.DeviceAuthorizations) != 0 || len(h.fake.Authorizations) != 1 ||
+		!strings.Contains(h.fake.Authorizations[0].Get("scope"), "protected:tokens") {
+		t.Errorf("device %d, browser %d, want one browser authorization asking for protected:tokens",
+			len(h.fake.DeviceAuthorizations), len(h.fake.Authorizations))
+	}
+}
+
+func TestServiceTokenCreateResolvesAProjectName(t *testing.T) {
+	h := tokensHarness(t, createdToken)
+	h.fake.Canned["GET /v1/projects"] = fakeapi.Canned{Body: `{"data":[{"id":"prj-9","name":"Prod"}]}`}
+	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d", "--project", "Prod")
+	if got := h.fake.Bodies[len(h.fake.Bodies)-1]["projectId"]; got != "prj-9" {
+		t.Errorf("projectId = %v, want the resolved id prj-9", got)
+	}
+}
+
+// The secret cannot be read again, so a failed write names the token to revoke.
+func TestServiceTokenCreateFailsWhenTheSecretCannotBeWritten(t *testing.T) {
+	h := tokensHarness(t, createdToken)
+	h.failStdout = true
+	code := h.run("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+	s := h.stderr.String()
+	if code == ExitOK || !strings.Contains(s, "service-tokens revoke 0b3f9d52") || strings.Contains(s, "cas_secret-value") {
+		t.Errorf("exit %d, stderr %q: want a failure naming `service-tokens revoke 0b3f9d52`, never the secret", code, s)
 	}
 }
 
@@ -124,6 +216,18 @@ func TestDeviceSignInRefusesProtectedTokens(t *testing.T) {
 	}
 }
 
+// A browser sign-in is the one place protected:tokens can be asked for and kept.
+func TestBrowserSignInKeepsProtectedTokens(t *testing.T) {
+	h := newHarness(t)
+	h.mustRun("auth", "login", "--no-device", "--scope", "protected:tokens")
+	if got := h.fake.Authorizations[0].Get("scope"); !strings.Contains(got, "protected:tokens") {
+		t.Errorf("authorize scope = %q, want protected:tokens", got)
+	}
+	if p, _ := h.store.Load("default"); !slices.Contains(p.ExtraScopes, "protected:tokens") {
+		t.Errorf("ExtraScopes = %v, want protected:tokens kept", p.ExtraScopes)
+	}
+}
+
 func TestDeviceSignInDropsAStoredProtectedTokens(t *testing.T) {
 	h := signedIn(t)
 	p, _ := h.store.Load("default")
@@ -134,5 +238,37 @@ func TestDeviceSignInDropsAStoredProtectedTokens(t *testing.T) {
 	h.mustRun("auth", "login", "--device")
 	if got := h.fake.DeviceAuthorizations[0].Get("scope"); strings.Contains(got, "tokens") {
 		t.Errorf("device scope = %q, want no tokens scope", got)
+	}
+	if s := h.stderr.String(); !strings.Contains(s, "Note: a device sign-in cannot hold protected:tokens") ||
+		!strings.Contains(s, "`ca auth login --no-device --scope protected:tokens`") {
+		t.Errorf("stderr = %q, want a note saying the scope was left out", s)
+	}
+	if p, _ := h.store.Load("default"); !slices.Contains(p.ExtraScopes, "protected:tokens") {
+		t.Errorf("ExtraScopes = %v, want the stored choice kept for the next browser sign-in", p.ExtraScopes)
+	}
+}
+
+func TestProtectedTokensHints(t *testing.T) {
+	for name, tc := range map[string]struct {
+		envToken bool
+		want     []string
+		not      []string
+	}{
+		"sign-in":   {false, []string{"`ca auth login --no-device --scope protected:tokens`"}, nil},
+		"env token": {true, []string{"No API token can hold protected:tokens", "Unset CLOUDAFRICA_TOKEN"}, []string{"use a token that has it"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := scopeHint("protected:tokens", tc.envToken, true)
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("hint = %q, want %q", got, w)
+				}
+			}
+			for _, w := range tc.not {
+				if strings.Contains(got, w) {
+					t.Errorf("hint = %q, must not say %q", got, w)
+				}
+			}
+		})
 	}
 }

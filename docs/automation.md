@@ -18,8 +18,7 @@ actions](auth.md) covers the sign-in side.
 ## Scopes and levels
 
 A token carries **scopes**, which name the commands it may run: `read:compute`, `write:compute` and so
-on. Each command's help names the scope it needs. It also has a **level**, which is what it may do
-beyond its scopes:
+on. It also has a **level**, which is what it may do beyond its scopes:
 
 - `viewer` reads.
 - `operator` also starts, stops and reboots VMs.
@@ -28,13 +27,15 @@ beyond its scopes:
   always pass `--level`.
 
 Give a token only the scopes and the level the job needs. A token can carry only scopes your own
-sign-in holds, and it can never hold the `tokens` scopes, so no token can create another.
+sign-in holds, and it can never hold the `tokens` scopes, so no token can create another. A service
+account also cannot hold billing, team or SSH key scopes ([why](auth.md#getting-an-api-token)).
 
 ## Creating a token
 
-Creating a token is a protected action, and only an interactive sign-in can do it. Sign in with the
-scope on a machine with a browser. The device sign-in cannot hold it, because a code typed on another
-machine is the way a phished approval looks:
+Creating a token is a protected action, and only an interactive sign-in can do it. A
+`CLOUDAFRICA_TOKEN` cannot: unset it first. Sign in with the scope on a machine with a browser. The
+device sign-in cannot hold it, because a code typed on another machine is the way a phished approval
+looks:
 
 ```sh
 ca auth login --no-device --scope protected:tokens
@@ -48,7 +49,8 @@ ca service-tokens create --name ci-deploy --scope read:compute --scope write:com
 ```
 
 `--expires` is required. It takes `Nd`, `Nh` or an RFC 3339 date, and the token lasts at most 365
-days. The secret is printed once, alone on stdout, and everything else goes to stderr. Capture it
+days. `--project` limits the token to one project, by name or id. The secret is printed once, alone on
+stdout, whatever `-o` or `-q` say, and everything else goes to stderr. Capture it
 straight into a secret store or a variable:
 
 ```sh
@@ -60,6 +62,13 @@ The secret cannot be read again. Store it in your CI secret store or secret mana
 `CLOUDAFRICA_TOKEN`. See [Scripts and CI](auth.md#scripts-and-ci).
 
 ## Listing and revoking
+
+A default sign-in leaves out `read:tokens` and `write:tokens`. Add them, with the create scope if you
+want one sign-in for all three:
+
+```sh
+ca auth login --no-device --scope protected:tokens --scope read:tokens --scope write:tokens
+```
 
 ```sh
 ca service-tokens list
