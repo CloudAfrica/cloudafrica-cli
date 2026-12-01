@@ -48,7 +48,7 @@ These commands take `--vm` to name the VM.
 - `ca vms private-ips list` shows its private IPs and `ca vms private-ips create` adds one.
 - `ca vms ssh-keys list` shows the SSH keys it can use; `ca vms ssh-keys attach` and `ca vms ssh-keys detach` add and remove one. `detach` takes the name or id of any key on the VM, whoever owns it.
 - `ca vms vips add` makes it a member of a virtual IP and `ca vms vips remove` takes it out.
-- `ca vms firewall-rules list` shows its firewall rules; `ca vms firewall-rules create`, `ca vms firewall-rules update` and `ca vms firewall-rules delete` change them.
+- `ca vms firewall-rules list` shows its firewall rules; `ca vms firewall-rules create`, `ca vms firewall-rules update` and `ca vms firewall-rules delete` change them. See [Firewall rules](networking.md#firewall-rules).
 
 For example, the disks of one VM:
 

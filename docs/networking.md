@@ -33,13 +33,33 @@ ca vpcs reserved-ips list --vpc web
 - `ca vips list` shows every VIP in the account.
 - `ca vips create` reserves a VIP in a VPC and `ca vips delete` releases it. Both take `--vpc`.
 - `ca vips public-ip attach` gives a VIP a public IP and `ca vips public-ip detach` takes it off. Both take `--vpc` and `--vip`.
-- `ca vips firewall-rules list` shows a VIP's firewall rules; `ca vips firewall-rules create`, `ca vips firewall-rules update` and `ca vips firewall-rules delete` change them. All take `--vpc` and `--vip`.
+- `ca vips firewall-rules list` shows a VIP's firewall rules; `ca vips firewall-rules create` and `ca vips firewall-rules delete` add and remove them, and `ca vips firewall-rules update` sets a rule's description. All take `--vpc` and `--vip`. See [Firewall rules](#firewall-rules).
 - `ca vms vips add` makes a VM a member of a VIP and `ca vms vips remove` takes it out.
 
 For example, the firewall rules of one VIP:
 
 ```sh
 ca vips firewall-rules list --vpc web --vip lb1
+```
+
+## Firewall rules
+
+A firewall rule lets traffic through to a VM or to a VIP's public IP. It has a protocol (`tcp`, `udp` or `icmp`), a source (an IPv4 address, a CIDR network or `any`), an optional port range and an optional description. `--from-port` and `--to-port` give the range; leave both off for a rule with no port restriction. `list` also shows each rule's direction (`in` or `out`), action (`accept`, `drop` or `reject`) and status. Rules the platform manages (`isSystem` in the JSON output) are not yours to change.
+
+- `ca vms firewall-rules list --vm NAME` shows the rules that apply to a VM, and `ca vpcs firewall-rules list --vpc NAME` the rules that apply to a VPC. A VPC's rules are read-only here.
+- `ca vms firewall-rules create` adds a rule. It needs `--protocol` and `--source`. A VM at its rule limit is refused.
+- `ca vms firewall-rules update RULE_ID` replaces a rule, so it takes `--protocol` and `--source` again, whatever you are not changing.
+- `ca vms firewall-rules delete RULE_ID` removes a rule, and asks first unless you pass `--yes`.
+- A VIP's rules are the ones addressed to its public IP that name no VM. `create` and `delete` need `write:network`, and `ca vips firewall-rules update RULE_ID` only sets the description (`--description ""` clears it).
+
+Each change waits for the operation to finish; `--no-wait` prints it and returns.
+
+```sh
+ca vms firewall-rules create --vm web-01 --protocol tcp --from-port 22 --to-port 22 --source 203.0.113.0/24 \
+  --description "office SSH"
+ca vms firewall-rules list --vm web-01
+ca vms firewall-rules update fw_8k2m4q7x3a --vm web-01 --protocol tcp --from-port 22 --to-port 22 --source 198.51.100.0/24
+ca vms firewall-rules delete fw_8k2m4q7x3a --vm web-01 --yes
 ```
 
 ## Every address

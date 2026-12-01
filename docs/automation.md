@@ -118,7 +118,7 @@ ca service-tokens list
 ca service-tokens revoke tok_4ieopygwn6
 ```
 
-`list` shows each token's prefix, level, expiry and last use, never its secret. Revoking stops the
+`list` shows each token's prefix, level, expiry and last use, never its secret, and `ca service-tokens get tok_4ieopygwn6` shows one token. Revoking stops the
 token at once.
 
 ## Rotating a token
