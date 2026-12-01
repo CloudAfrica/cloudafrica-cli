@@ -15,6 +15,8 @@ One row per panel round. `rule` = the loop rule in force; origin = where the fin
 | #31 bump cloudafrica-go v0.5.1 | 1 | b30666e | clean | 0 / 0 | silent-failure 0/0, code-quality 0/0, comments 0/0, tests 0/0, senior-generalist 0/0 | ship-pr (any gating round) |
 | #32 scripting examples; hide internal DNS | 1 | 0c250ab | gating | 9 / 1 | silent-failure 3/3, code-quality 1/1, comments 3/2, tests 1/1, senior-generalist 3/3 | ship-pr (any gating round) |
 | #32 | 2 (fix-gate) | f895e67 | advisory | 1 / 1, +1 pre-existing | reconcile-critic 3/2 | ship-pr |
+| CA-5669 `ca service-tokens` (PR #34) | 1 | 2403625 | gating | 14 / 7, 1 false positive | silent-failure 3/3, code-quality 5/5, comments 4/3, tests 6/6, senior-generalist 6/6 | ship-pr (any gating round) |
+| CA-5669 | 2 (fix-gate) | 16308cd | advisory | 2 / 1 | reconcile-critic 3/3 | ship-pr |
 
 criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code=18 of 18` plus its own tag; round 2 `review:reconcile-critic=6 of 6`. CA-5701: the same in both rounds. CA-5710: the same in both rounds. CA-5686: the same in both rounds.
 
@@ -30,3 +32,6 @@ criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code
 - The fix for that left the general "names or ids" rule in `docs/conventions.md` false. The sweep grepped call sites, not the prose rule the change makes an exception to.
 
 - Script examples were checked with `bash -n` only, which proves syntax, not failure handling. Round 1, round 2 and both Copilot passes each found an exit code hidden by a pipe, `< <(...)`, an inline `"$(ca ...)"` or `export X=$(...)`. For each command in an example, ask what the next line does when it fails.
+- Dropping the `:tokens` scopes from the default sign-in left docs, hints and a code comment that assumed the old default. Grep the scope names, not only the command, when a default changes.
+- A refusal hint and a re-login were fixed for `insufficient-scope` only. The `not-paired` refusal of the same command still took the device flow and dropped the scope. Enumerate every refusal a command can get, not the one the finding named.
+- `golangci-lint` (`forcetypeassert`) was not run before the first push, so CI failed on two test lines. It is not installed locally: run it, or expect CI to be the first lint.
