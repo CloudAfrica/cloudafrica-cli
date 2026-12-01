@@ -10,6 +10,8 @@ The token can carry only scopes your own sign-in holds, and never a tokens scope
 
 Creating a token is a protected action, so it needs a sign-in with the protected:tokens scope, which `ca auth login --no-device --scope protected:tokens` gives. A device sign-in cannot hold it, and a service token or personal API token cannot create another token. Listing and revoking tokens need read:tokens and write:tokens, which a default sign-in leaves out: add them with --scope.
 
+--save-profile NAME stores the token as a profile instead of printing it, so `ca --profile NAME ...` uses it, as CLOUDAFRICA_TOKEN would be. The profile file holds the token in plain text with the token's full level: use it on a dedicated, single-user machine, or pipe the secret to `ca auth login --with-token` on the machine that needs it. It replaces an existing profile only with --force.
+
 ```
 ca service-tokens create [flags]
 ```
@@ -24,12 +26,14 @@ ca service-tokens create [flags]
 ### Options
 
 ```
-      --expires string   when the token stops working: Nd, Nh or an RFC 3339 date, at most 365 days away (required)
-  -h, --help             help for create
-      --level string     what the token may do beyond its scopes: viewer, operator, admin, none (default "none")
-      --name string      name for the token, unique among the account's service tokens (required)
-      --project string   limit the token to this project, by name or id
-      --scope strings    scope the token carries, such as read:compute (repeatable, required)
+      --expires string        when the token stops working: Nd, Nh or an RFC 3339 date, at most 365 days away (required)
+      --force                 with --save-profile, replace a profile that already exists
+  -h, --help                  help for create
+      --level string          what the token may do beyond its scopes: viewer, operator, admin, none (default "none")
+      --name string           name for the token, unique among the account's service tokens (required)
+      --project string        limit the token to this project, by name or id
+      --save-profile string   store the token as this profile instead of printing it
+      --scope strings         scope the token carries, such as read:compute (repeatable, required)
 ```
 
 ### Options inherited from parent commands

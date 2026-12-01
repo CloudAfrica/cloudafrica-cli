@@ -61,6 +61,45 @@ TOKEN=$(ca service-tokens create --name ci-deploy --scope read:compute \
 The secret cannot be read again. Store it in your CI secret store or secret manager, and run jobs with
 `CLOUDAFRICA_TOKEN`. See [Scripts and CI](auth.md#scripts-and-ci).
 
+## Putting a token on a server
+
+A CI job takes its token from the CI secret store, which is the best place for it. A server that runs
+`ca` by itself, such as a build host, can keep the token in a **token profile** instead. `ca --profile
+ci vms list` then sends that token, just as `CLOUDAFRICA_TOKEN` would. A token profile is never
+refreshed, and it is refused with a plain message once the token expires.
+
+The usual way is to create the token on a workstation and pipe it straight to the server. The secret
+goes from `ca`'s stdout over the SSH channel into the remote `ca`'s stdin. It touches no file or
+terminal on either side, and it stays out of shell history:
+
+```sh
+ca service-tokens create --name build-01 --level operator --expires 90d \
+    --scope read:compute --scope write:compute \
+  | ssh build-01 'ca auth login --with-token --profile ci'
+```
+
+`ca auth login --with-token` reads the token from stdin, checks it with the API, and stores it. It
+never takes the secret as an argument. The same command saves a token made in the portal. It replaces
+an existing profile only with `--force`, which is how a rotated token goes in.
+
+The device sign-in cannot create a token, because it never holds `protected:tokens`, so create the token
+where a browser is and send it to the headless machine this way.
+
+To save the token on the machine that creates it, add `--save-profile`:
+
+```sh
+ca service-tokens create --name build-01 --level operator --expires 90d \
+  --scope read:compute --save-profile ci
+```
+
+The secret is not printed. The profile file holds it in plain text, with the token's full level, so
+use `--save-profile` only on a dedicated, single-user machine. If the file cannot be written, the secret
+is printed after all, because the API will not show it again.
+
+`ca auth status` and `ca auth list` show a token profile's type, account and expiry, never the secret.
+`ca auth logout --profile ci` deletes the file. It does not revoke the token: that needs
+`ca service-tokens revoke <id>` from a sign-in. `ca service-tokens create` refuses to run under a token profile.
+
 ## Listing and revoking
 
 A default sign-in leaves out `read:tokens` and `write:tokens`. Add them, with the create scope if you
@@ -80,5 +119,6 @@ token at once.
 
 ## Rotating a token
 
-Create the new token, swap it into the job, then revoke the old one. Do it well before the expiry:
+Create the new token, swap it into the job, then revoke the old one. On a server with a token profile,
+the swap is `ca auth login --with-token --force --profile ci`. Do it well before the expiry:
 a token stops working at its expiry with no warning.

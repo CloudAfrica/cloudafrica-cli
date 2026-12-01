@@ -82,8 +82,8 @@ approving a `protected:` scope pairs it, then checks. With `CLOUDAFRICA_TOKEN` i
 ## Scripts and CI
 
 A script or pipeline uses an API token instead of `ca auth login`. Put it in `CLOUDAFRICA_TOKEN`, which
-overrides any profile. To create a service token from the command line, see [Automation with service
-tokens](automation.md):
+overrides any profile. To create a service token from the command line, or to keep one in a profile on a
+server (`ca auth login --with-token`), see [Automation with service tokens](automation.md):
 
 ```sh
 export CLOUDAFRICA_TOKEN=cak_...
