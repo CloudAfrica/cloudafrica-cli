@@ -191,6 +191,22 @@ func TestWithTokenForceRevokesTheSignInItReplaces(t *testing.T) {
 	}
 }
 
+func TestWithTokenForceKeepsTheTokenWhenRevokingTheReplacedSignInFails(t *testing.T) {
+	h, secret := tokenHarness(t)
+	h.seed("ci", compute(), time.Now().Add(time.Hour))
+	h.fake.RevokeFails = true
+	h.stdin = secret
+	h.mustRun("auth", "login", "--with-token", "--force", "--profile", "ci")
+	if p, _ := h.store.Load("ci"); p == nil || !p.IsToken() || p.AccessToken != secret {
+		t.Errorf("profile = %+v, want the token", p)
+	}
+	for _, want := range []string{"could not be revoked", "Connected apps"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr missing %q:\n%s", want, h.stderr)
+		}
+	}
+}
+
 func TestWithTokenRefusesAPlainHTTPEndpointBeforeSendingTheToken(t *testing.T) {
 	h, secret := tokenHarness(t)
 	h.env["CLOUDAFRICA_ENDPOINT"] = "http://api.example.com"
@@ -472,6 +488,25 @@ func TestSaveProfileForceRevokesTheSignInItReplaces(t *testing.T) {
 	}
 	if len(h.fake.Revoked) != 1 || h.fake.Revoked[0] != old.RefreshToken {
 		t.Errorf("revoked = %v, want [%s]", h.fake.Revoked, old.RefreshToken)
+	}
+}
+
+func TestSaveProfileForceKeepsTheTokenWhenRevokingTheReplacedSignInFails(t *testing.T) {
+	h := tokensHarness(t, savedToken)
+	h.seed("ci", compute(), time.Now().Add(time.Hour))
+	h.fake.RevokeFails = true
+	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d",
+		"--save-profile", "ci", "--force")
+	if p, _ := h.store.Load("ci"); p == nil || !p.IsToken() || p.AccessToken != "cak_saved-secret" {
+		t.Errorf("profile = %+v, want the token", p)
+	}
+	if strings.Contains(h.stdout.String(), "cak_saved-secret") {
+		t.Errorf("printed a secret that was saved:\n%s", h.stdout)
+	}
+	for _, want := range []string{"could not be revoked", "Connected apps"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr missing %q:\n%s", want, h.stderr)
+		}
 	}
 }
 

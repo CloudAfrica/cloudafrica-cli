@@ -24,6 +24,10 @@ const maxTokenInput = 4096
 // errProfileExists refuses to replace a profile that holds something worth keeping.
 var errProfileExists = errors.New("profile already exists")
 
+// revokeNeeds names what `service-tokens revoke` requires: the default sign-in holds neither scope, and
+// the token is looked up (read:tokens) before it is revoked (write:tokens).
+const revokeNeeds = "from a sign-in that holds read:tokens and write:tokens"
+
 // saveTokenProfile stores p, a token profile, as name. An existing profile is replaced only
 // with force, because a sign-in's refresh token or another token would be lost with it.
 // Under the profile lock, so a refresh in another process cannot save over it. A sign-in replaced
@@ -239,8 +243,9 @@ func (a *App) tokenProfileHint(err error, name string) string {
 }
 
 // tokenProfileSession is the session for the token profile name: the token is sent over TLS, never
-// refreshed and never paired (no elevation, whatever CLOUDAFRICA_ELEVATION says). A token past its expiry is refused here
-// rather than sent, so the failure names the profile.
+// refreshed and never paired: the profile carries no elevation, and session refuses
+// CLOUDAFRICA_ELEVATION without CLOUDAFRICA_TOKEN before it gets here. A token past its expiry is refused
+// here rather than sent, so the failure names the profile.
 func (a *App) tokenProfileSession(name string, p *profile.Profile) (*session, error) {
 	if err := auth.RequireTLS(p.Endpoint); err != nil {
 		return nil, usageErr(err)
@@ -305,7 +310,7 @@ func tokenStillValid(exe string, p *profile.Profile) string {
 	revoke := "revoke it in the portal"
 	if p.TokenID != "" {
 		revoke = "revoke it with `" + exe + " service-tokens revoke " + p.TokenID +
-			"` from a sign-in that holds write:tokens, or in the portal"
+			"` (" + revokeNeeds + "), or in the portal"
 	}
 	return "The token is still valid " + until + "; " + revoke + "."
 }

@@ -118,7 +118,7 @@ func (a *App) serviceTokenCreate() *cobra.Command {
 				if c == nil || c.Token == nil || *c.Token == "" || c.Id == nil {
 					return errors.New("the API created a token but answered without its secret, so it cannot be used: " +
 						"revoke it with `" + profileCmd(a.exe()+" service-tokens list", s.name) + "` and `" +
-						profileCmd(a.exe()+" service-tokens revoke <id>", s.name) + "`, then create it again")
+						profileCmd(a.exe()+" service-tokens revoke <id>", s.name) + "` (" + revokeNeeds + "), then create it again")
 				}
 				if save != "" {
 					return a.saveCreatedToken(cmd.Context(), s, save, force, req, c)
@@ -128,14 +128,14 @@ func (a *App) serviceTokenCreate() *cobra.Command {
 				if _, err := fmt.Fprintln(a.Stdout, *c.Token); err != nil {
 					return &hintedError{
 						err: fmt.Errorf("the token was created but its secret could not be written: %w", err),
-						hint: fmt.Sprintf("The secret cannot be read again. Revoke the token with `%s`, then create it again.",
-							profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name)),
+						hint: fmt.Sprintf("The secret cannot be read again. Revoke the token with `%s` (%s), then create it again.",
+							profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name), revokeNeeds),
 					}
 				}
 				_, _ = fmt.Fprintf(a.Stderr, "Created service token %s (id %s), valid until %s.\n"+
-					"The secret is printed once. Revoke the token with `%s`.\n",
+					"The secret is printed once. Revoke the token with `%s` (%s).\n",
 					req.Name, *c.Id, req.ExpiresAt.UTC().Format(time.RFC3339),
-					profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name))
+					profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name), revokeNeeds)
 				return nil
 			})
 		},
@@ -245,8 +245,8 @@ func (a *App) saveCreatedToken(ctx context.Context, s *session, name string, for
 		if _, werr := fmt.Fprintln(a.Stdout, token); werr != nil {
 			return &hintedError{
 				err: fmt.Errorf("the token was created but neither saved (%v) nor printed (%v)", err, werr),
-				hint: fmt.Sprintf("The secret cannot be read again. Revoke the token with `%s`, then create it again.",
-					profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name)),
+				hint: fmt.Sprintf("The secret cannot be read again. Revoke the token with `%s` (%s), then create it again.",
+					profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name), revokeNeeds),
 			}
 		}
 		return &hintedError{
@@ -256,9 +256,9 @@ func (a *App) saveCreatedToken(ctx context.Context, s *session, name string, for
 		}
 	}
 	fmt.Fprintf(a.Stderr, "Created service token %s (id %s), valid until %s.\n"+
-		"Saved it as profile %q, which holds it in plain text: `%s` uses it. Revoke the token with `%s`.\n",
+		"Saved it as profile %q, which holds it in plain text: `%s` uses it. Revoke the token with `%s` (%s).\n",
 		req.Name, *c.Id, req.ExpiresAt.UTC().Format(time.RFC3339), name,
 		a.exe()+" --profile "+name+" vms list",
-		profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name))
+		profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name), revokeNeeds)
 	return nil
 }

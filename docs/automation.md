@@ -84,7 +84,7 @@ ca service-tokens create --name build-01 --level operator --expires 90d \
 never takes the secret as an argument. The same command saves a token made in the portal. It replaces
 an existing profile only with `--force`, which is how a rotated token goes in. If this step fails after
 `create` ran, the token exists and the piped secret is gone: revoke it with `ca service-tokens revoke <id>`
-(the id is on the workstation's stderr) and create it again.
+(the id is on the workstation's stderr) from a sign-in that holds `read:tokens` and `write:tokens`, and create it again.
 
 The device sign-in cannot create a token, because it never holds `protected:tokens`, so create the token
 where a browser is and send it to the headless machine this way.
@@ -102,7 +102,7 @@ is printed after all, because the API will not show it again.
 
 `ca auth status` and `ca auth list` show a token profile's type, account and expiry, never the secret.
 `ca auth logout --profile ci` deletes the file. It does not revoke the token: that needs
-`ca service-tokens revoke <id>` from a sign-in that holds `write:tokens` (see below). `ca service-tokens create` refuses to run under a token profile.
+`ca service-tokens revoke <id>` from a sign-in that holds `read:tokens` and `write:tokens` (see below). `ca service-tokens create` refuses to run under a token profile.
 
 ## Listing and revoking
 
