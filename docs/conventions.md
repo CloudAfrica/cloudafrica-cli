@@ -21,7 +21,8 @@ Every command follows these, and every command has `--help`.
 - **Lists** follow every page. `--limit N` prints one page as the API returns it; the next page is
   `--limit N --cursor <next>`.
 - **Output** is a table on a terminal and JSON otherwise; `-o table`, `-o json` or `-o yaml` chooses one, and `-q` prints ids only (the
-  secret key for `bucket-keys create` and `reveal-secret`). JSON and YAML are the API's response as
+  secret key for `bucket-keys create` and `reveal-secret`; `service-tokens create` ignores `-o` and `-q`
+  and always prints just the secret). JSON and YAML are the API's response as
   returned, with two exceptions. A list followed across pages prints its rows as one array (`--limit`
   prints the page as returned). A command that starts an operation prints the finished operation, or
   with `--no-wait` just `{"operationId": "..."}`.

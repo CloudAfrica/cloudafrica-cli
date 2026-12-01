@@ -19,6 +19,7 @@ groups:
   vms ssh-keys: Manage the SSH keys on a VM
   vms vips: Manage a VM's virtual IP membership
   ssh-keys: Manage SSH keys
+  service-tokens: Manage service-account tokens
   vpcs: Manage VPCs
   vpcs firewall-rules: List a VPC's firewall rules
   vpcs internal-dns: Read and change a VPC's internal DNS
@@ -69,6 +70,7 @@ sections:
   bucket-keys: storage
   account: account
   members: account
+  service-tokens: account
   projects: account
   billing: account
   transactions: account
@@ -85,6 +87,7 @@ aliases:
   vips firewall-rules: []
   vpcs internal-dns: []
   ips: [ip-address]
+  service-tokens: []
 
 resources:
   vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
@@ -122,6 +125,7 @@ handwritten:
   getKubernetesCluster: k8s get
   upgradeKubernetesClusterWorkers: k8s upgrade-workers
   createKubernetesClusterToken: k8s token
+  createServiceToken: service-tokens create
   getKubernetesClusterKubeconfig: k8s kubeconfig
 
 exclude:
@@ -223,11 +227,11 @@ operations:
     example: |
       ca vms ssh-keys attach laptop --vm web-01
   detachVmSshKey:
-    apiText: "509954d82bbc"
+    apiText: "fd1d20592dcf"
     long: >-
       Stops the key being installed on this VM. The key is not deleted. SSH_KEY is the name or id of any
       key on the VM, whoever owns it; `ca vms ssh-keys list` shows them. A key that is not on the VM is
-      refused. Needs read:ssh-keys as well, to find the key on the VM.
+      refused, so repeating a detach is refused too. Needs read:ssh-keys as well, to find the key on the VM.
     path: vms ssh-keys detach
   listAccountSshKeys:
     apiText: "f973da861239"
@@ -687,13 +691,13 @@ operations:
       gives PRD), and it cannot be changed. A name (ignoring case) or slug another project has is refused.
     example: ca projects create --name Production --slug PRD
   updateProject:
-    apiText: "188152c0aa0f"
+    apiText: "0010b6e5868e"
     long: >-
       Renames the project. A name another project has, ignoring case, is refused. Needs an account admin's
       sign-in or personal token, or an account service token with service_admin.
     example: ca projects update prod --name Production
   moveProjectResource:
-    apiText: "f7fbf1e8adca"
+    apiText: "16ff96b9c8bf"
     long: >-
       Moves a resource into the project from whichever project holds it now; repeating it changes nothing.
       Prints the project. It works within one account only, and resources that belong to another, such as
@@ -774,8 +778,15 @@ operations:
     long: >-
       Detaches the key from every bucket, then deletes it. The account's master key cannot be deleted,
       because every bucket it owns would be orphaned. Needs protected:s3.
+  listServiceTokens:
+    example: ca service-tokens list
+  getServiceToken:
+    example: ca service-tokens get 0b3f9d52
+  revokeServiceToken:
+    path: service-tokens revoke
+    example: ca service-tokens revoke 0b3f9d52
   deleteProject:
-    apiText: "e6fa588882bb"
+    apiText: "b2878ead28f3"
     long: >-
       Deletes an empty project. The default project and projects the platform manages cannot be deleted,
       and a project that holds resources is refused: move them out first. Only an account admin's own
@@ -976,6 +987,15 @@ columns:
       - {header: ID, path: id}
       - {header: ADDRESS, path: address}
       - {header: NIC, path: nicId}
+  PublicServiceTokenDto:
+    columns:
+      - {header: ID, path: id}
+      - {header: NAME, path: name}
+      - {header: PREFIX, path: prefix}
+      - {header: LEVEL, path: level}
+      - {header: EXPIRES, path: expiresAt, format: time}
+      - {header: LAST USED, path: lastUsedAt, format: time}
+      - {header: REVOKED, path: revokedAt, format: time}
   PublicSshKeyDto:
     columns:
       - {header: ID, path: id}

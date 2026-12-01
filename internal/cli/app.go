@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -228,7 +229,7 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 		if !a.confirm("Sign in again now (`ca auth login`)?") {
 			return err
 		}
-		used, lerr := a.login(ctx, s.name, "", flowAuto, refusedScope(err))
+		used, lerr := a.login(ctx, s.name, "", loginFlowFor(s, refusedScope(err)), refusedScope(err))
 		if lerr != nil {
 			return lerr
 		}
@@ -241,6 +242,15 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 			err = a.awaitPairing(ctx, s, err, fn)
 		}
 	}
+}
+
+// loginFlowFor is the sign-in flow that keeps protected:tokens: the browser one, when the refused scope
+// or the profile's granted scopes include it. A device sign-in would drop it, even for a not-paired refusal.
+func loginFlowFor(s *session, refused string) loginFlow {
+	if refused == protectedTokensScope || slices.Contains(strings.Fields(s.scope), protectedTokensScope) {
+		return flowLoopback
+	}
+	return flowAuto
 }
 
 // awaitPairing repeats fn on s while it is refused not-paired, up to the grace
@@ -317,7 +327,7 @@ func (a *App) Root() *cobra.Command {
 		c.GroupID = "cli"
 		root.AddCommand(c)
 	}
-	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd())
+	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd(), a.serviceTokensCmd())
 	a.addGenerated(root)
 	// Hidden from help and the reference until internal DNS is offered in production; it still runs.
 	child(child(root, "vpcs"), "internal-dns").Hidden = true

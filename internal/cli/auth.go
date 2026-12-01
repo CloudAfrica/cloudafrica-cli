@@ -26,8 +26,16 @@ import (
 // scopes of its commonest protected actions. Holding a protected: scope is
 // not enough for a protected action: the sign-in must also be paired, which
 // approving the consent page does (a CLOUDAFRICA_TOKEN is paired by `ca auth elevate`).
-var defaultScopes = append(slices.Clone(genScopes),
+//
+// The tokens scopes are left out: a sign-in that can list, revoke or create service tokens asks for them
+// by name (--scope). A refusal from a `ca service-tokens` command names the scope to add.
+var defaultScopes = append(slices.DeleteFunc(slices.Clone(genScopes), func(s string) bool {
+	return strings.HasSuffix(s, ":tokens")
+}),
 	"protected:compute", "protected:network", "protected:backup", "protected:s3")
+
+// protectedTokensScope creates service tokens. The device sign-in never carries it.
+const protectedTokensScope = "protected:tokens"
 
 const (
 	elevatePollDefault    = 2 * time.Second
@@ -193,6 +201,18 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		fmt.Fprintf(a.Stderr, "Note: %s has no device sign-in, so the browser must run on this machine.\n", endpoint)
 	case flow == flowAuto && a.browserElsewhere():
 		signIn, used = auth.DeviceLogin, flowDevice
+	}
+	if used == flowDevice && slices.Contains(scopes, protectedTokensScope) {
+		if slices.ContainsFunc(extra, func(sc string) bool { return strings.TrimSpace(sc) == protectedTokensScope }) {
+			return used, fmt.Errorf("%s cannot be requested with a device sign-in, because a code typed on another "+
+				"machine is how a phished approval looks; use `%s` on a machine with a browser", protectedTokensScope,
+				profileCmd(a.exe()+" auth login --no-device --scope "+protectedTokensScope, name))
+		}
+		// Only a stored choice from an earlier browser sign-in asks for it: leave it out here.
+		fmt.Fprintf(a.Stderr, "Note: a device sign-in cannot hold %s, so this one leaves it out. "+
+			"Creating service tokens needs `%s`.\n", protectedTokensScope,
+			profileCmd(a.exe()+" auth login --no-device --scope "+protectedTokensScope, name))
+		scopes = slices.DeleteFunc(scopes, func(sc string) bool { return sc == protectedTokensScope })
 	}
 	tok, err := signIn(ctx, hc, meta, auth.LoginOptions{
 		Wait:    a.DeviceWait,
@@ -427,7 +447,7 @@ func (a *App) elevateSignIn(ctx context.Context, s *session) error {
 	case !errors.Is(perr, errStillNotPaired):
 		return perr
 	}
-	used, err := a.login(ctx, s.name, "", flowAuto)
+	used, err := a.login(ctx, s.name, "", loginFlowFor(s, ""))
 	if err != nil {
 		return err
 	}

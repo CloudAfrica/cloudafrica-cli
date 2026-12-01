@@ -8,7 +8,7 @@ at a terminal needs `--yes` off one. The [conventions](conventions.md) and the
 ## Ids and fields
 
 `-q` prints ids only, one per line (for `bucket-keys create` and `reveal-secret`, the secret key
-instead). A name works for most resources, so a script rarely needs their ids, but a flag ending in
+instead; `service-tokens create` ignores `-q` and `-o` and always prints just the secret). A name works for most resources, so a script rarely needs their ids, but a flag ending in
 `-resource-id` does:
 
 ```sh

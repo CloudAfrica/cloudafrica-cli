@@ -75,6 +75,9 @@ func loginFlag(scope string) string {
 	if scope == "" || slices.Contains(defaultScopes, scope) {
 		return ""
 	}
+	if scope == protectedTokensScope {
+		return " --no-device --scope " + scope
+	}
 	return " --scope " + scope
 }
 
@@ -196,6 +199,9 @@ func scopeHint(scope string, envToken, protected bool) string {
 		named = "a scope this action needs"
 	}
 	switch {
+	case scope == protectedTokensScope && envToken:
+		return "No API token can hold " + scope + ". Unset CLOUDAFRICA_TOKEN and run `ca auth login" +
+			loginFlag(scope) + "` on a machine with a browser."
 	case protected && !loginGrants(scope) && envToken:
 		return "CLOUDAFRICA_TOKEN was not granted " + scope + "; use a token that has it, then `ca auth elevate`."
 	case protected && !loginGrants(scope):

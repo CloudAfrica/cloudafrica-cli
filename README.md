@@ -109,6 +109,7 @@ In zsh, `source <(ca completion zsh)`; in fish, `ca completion fish | source`; i
 ## Documentation
 
 - [Signing in and protected actions](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/auth.md), including scripts and CI
+- [Automation with service tokens](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/automation.md): tokens for scripts and CI
 - [Conventions](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/conventions.md): names or ids, waiting, confirmation, output, exit codes
 - [Environment variables](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/environment.md)
 - [Scripting with ca](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/scripting.md): JSON and ids, waiting, retrying, CI
