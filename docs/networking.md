@@ -62,8 +62,8 @@ ca vms firewall-rules list --vm web-01
 
 ```text
 ID             DIRECTION  ACTION  PROTOCOL  SOURCE          FROM PORT  TO PORT  STATUS  DESCRIPTION
-fw_sbdni9yqpt  OUT        REJECT  TCP                       25         25       active  nebula-platform
-fw_kipcsbf3u9  IN         ACCEPT  ICMP                                          active  nebula-platform
+fw_sbdni9yqpt  OUT        REJECT  TCP                       25         25       active  platform-managed
+fw_kipcsbf3u9  IN         ACCEPT  ICMP                                          active  platform-managed
 fw_7j6d4y5eu3  IN         ACCEPT  TCP       203.0.113.0/24  22         22       active  office SSH
 ```
 
