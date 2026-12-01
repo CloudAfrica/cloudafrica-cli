@@ -17,6 +17,9 @@ One row per panel round. `rule` = the loop rule in force; origin = where the fin
 | #32 | 2 (fix-gate) | f895e67 | advisory | 1 / 1, +1 pre-existing | reconcile-critic 3/2 | ship-pr |
 | CA-5669 `ca service-tokens` (PR #34) | 1 | 2403625 | gating | 14 / 7, 1 false positive | silent-failure 3/3, code-quality 5/5, comments 4/3, tests 6/6, senior-generalist 6/6 | ship-pr (any gating round) |
 | CA-5669 | 2 (fix-gate) | 16308cd | advisory | 2 / 1 | reconcile-critic 3/3 | ship-pr |
+| CA-5669 token profiles (PR #36) | 1 | 88f9387 | gating | 12 / 7, 2 false positives | silent-failure, code-quality, comments, tests, senior-generalist, type-design | ship-pr (any gating round) |
+| CA-5669 (#36) | 2 (fix-gate) | 5b98d7c | advisory | 1 / 2 | reconcile-critic | ship-pr |
+| CA-5669 (#36) | Copilot pass 1 | be9fe23 | 2 findings, both confirmed and fixed | | | |
 
 criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code=18 of 18` plus its own tag; round 2 `review:reconcile-critic=6 of 6`. CA-5701: the same in both rounds. CA-5710: the same in both rounds. CA-5686: the same in both rounds.
 
@@ -37,3 +40,9 @@ criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code
 - `golangci-lint` (`forcetypeassert`) was not run before the first push, so CI failed on two test lines. It is not installed locally: run it, or expect CI to be the first lint.
 | CA-5717 short ids | 1 | 30b8a92 | gating | 2 / 0, 1 false positive | silent-failure 1/1, code-quality 2/1, comments 0/0, tests 1/1, senior-generalist (the --account finding) | legacy |
 | CA-5717 | 2 (fix-gate) | 6cc7eb8 | clean | 0 / 0, 1 false positive | reconcile-critic 1/0 | legacy |
+- A replace path (`login --with-token` over a sign-in, `--save-profile --force`) discarded the old sign-in's grant without revoking it, and its revoke-failure arm had no test. For each path that overwrites a stored credential, ask what happens to the old one and test the failure of that step.
+- A new hint function was tested on its main arm only. Test every refusal arm it can return.
+- A guard checked only before the lock (`signInWouldReplaceToken`) can be outrun by a second process. Re-check it under the lock at save time.
+- A client that outlives one request kept a token that expires between requests. Give it a per-request token source that checks expiry (Copilot, #36).
+- Remedies that name `service-tokens revoke` left out the scopes it needs at five sites. Sweep every site that names a command, and write the scopes once (`revokeNeeds`).
+- Recovery commands that re-run a login dropped a stored non-default endpoint. Build them with `withEndpoint`.

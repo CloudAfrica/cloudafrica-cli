@@ -169,3 +169,8 @@ Author misses the PR review caught. Check these before opening a PR.
   feature's plain name too, which no test sees.
 - **New data can make an old guard load-bearing.** Giving `vip` and `ssh-key` an `idPattern` made `parent == nil &&` in `resolveName` decide something for the first time, and no test failed without it. When a table entry gains a field, remove each condition that reads it and see which test fails.
 - **Convert a value at every source.** The long account id was shortened when read from the profile, not when given to `--account`. Convert where the sources meet.
+- **A path that overwrites a stored credential owns revoking the old one.** `login --with-token` over a sign-in and `--save-profile --force` dropped the replaced grant's server side. Revoke it, warn on stderr if that fails, and test the failing arm (#36).
+- **A guard checked before the lock is checked again under it.** `signInWouldReplaceToken` ran only up front, so a second process could save a token profile in between (#36).
+- **A client that outlives a request needs a token source that checks expiry per request.** A one-time pre-check let a token expire between requests and be sent anyway (#36, Copilot).
+- **A remedy that names a command lists the scopes it needs.** `service-tokens revoke` needs `read:tokens` and `write:tokens`: five sites said only "revoke it". Write the scopes once (`revokeNeeds`), and grep every site that names the command (#36).
+- **A recovery command that re-runs a login carries the stored non-default endpoint.** Build it with `withEndpoint` and run it as written from the state that printed it (#36; same rule as #29).
