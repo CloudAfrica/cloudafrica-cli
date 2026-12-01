@@ -74,3 +74,11 @@ fw_7j6d4y5eu3  IN         ACCEPT  TCP       203.0.113.0/24  22         22       
 ```sh
 ca ips list
 ```
+
+```text
+ADDRESS        KIND     OWNER             OWNER KIND  VPC          PRIMARY
+198.51.100.17  public   carl-test         vm                       no
+198.51.100.11  public   curl-test-II      vm                       no
+198.51.100.16  public   fip-e2e-fwnat     vip                      no
+203.0.113.10   public   globex-web-01     vm                       no
+```

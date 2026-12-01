@@ -13,3 +13,8 @@ For example, raising a ticket:
 ```sh
 ca support tickets create --subject "Backup failed" --description "The nightly backup of web-01 failed"
 ```
+
+```text
+REFERENCE   ID              SUBJECT        STATUS  RAISED BY  UPDATED
+5000000012  tkt_3nyui6ij25  Backup failed  open    Globex T.  2026-12-01 13:19 SAST
+```

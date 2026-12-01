@@ -56,6 +56,13 @@ For example, the disks of one VM:
 ca vms disks list --vm web-01
 ```
 
+```text
+ID              POSITION  SIZE GIB  INTERFACE  BOOT
+dsk_gmxfmkoyan  0         10        scsi       yes
+dsk_ecdqmbrtfq  1         24        scsi       no
+dsk_vxmqjv7x5p  2         20        scsi       no
+```
+
 ## Backups
 
 The `vms backups` commands name a backup by its start time, RFC 3339 or epoch seconds. `vms restore` takes
