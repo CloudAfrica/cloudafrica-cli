@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"os"
 	"strings"
 	"testing"
@@ -115,6 +116,13 @@ func TestWithTokenAcceptsTheLongestInputAndRefusesOneMore(t *testing.T) {
 	if code := h.run("auth", "login", "--with-token", "--profile", "ci"); code != ExitAuth {
 		t.Errorf("exit at the limit = %d, want %d (read, then refused by the API)\n%s", code, ExitAuth, h.stderr)
 	}
+	h.stdin = strings.Repeat("a", maxTokenInput+1)
+	if code := h.run("auth", "login", "--with-token", "--profile", "ci"); code != ExitUsage {
+		t.Errorf("exit one over the limit = %d, want %d\n%s", code, ExitUsage, h.stderr)
+	}
+	if _, err := h.store.Load("ci"); err == nil {
+		t.Error("a profile was saved")
+	}
 }
 
 func TestWithTokenReplacesOnlyWithForce(t *testing.T) {
@@ -134,6 +142,52 @@ func TestWithTokenReplacesOnlyWithForce(t *testing.T) {
 	h.mustRun("auth", "login", "--with-token", "--force", "--profile", "ci")
 	if p, _ := h.store.Load("ci"); p == nil || p.AccessToken != secret {
 		t.Errorf("profile = %+v, want the new token", p)
+	}
+}
+
+func TestWithTokenReplacesACorruptProfileOnlyWithForce(t *testing.T) {
+	h, secret := tokenHarness(t)
+	if err := os.WriteFile(h.store.Path("ci"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.stdin = secret
+	if code := h.run("auth", "login", "--with-token", "--profile", "ci"); code != ExitAPI {
+		t.Fatalf("exit = %d, want %d\n%s", code, ExitAPI, h.stderr)
+	}
+	if got, _ := os.ReadFile(h.store.Path("ci")); string(got) != "{not json" {
+		t.Errorf("the profile file was changed without --force: %q", got)
+	}
+	h.stdin = secret
+	h.mustRun("auth", "login", "--with-token", "--force", "--profile", "ci")
+	if p, err := h.store.Load("ci"); err != nil || p.AccessToken != secret {
+		t.Errorf("profile = %+v (%v), want the new token", p, err)
+	}
+}
+
+func TestWithTokenForceKeepsTheReplacedProfilesEndpoint(t *testing.T) {
+	h, secret := tokenHarness(t)
+	delete(h.env, "CLOUDAFRICA_ENDPOINT")
+	seedTokenProfile(t, h, "old-secret", time.Now().Add(time.Hour))
+	h.stdin = secret
+	h.mustRun("auth", "login", "--with-token", "--force", "--profile", "ci")
+	if len(h.fake.ReadURLs) == 0 {
+		t.Error("the token was not checked against the replaced profile's endpoint")
+	}
+	if p, _ := h.store.Load("ci"); p == nil || p.AccessToken != secret || p.Endpoint != h.fake.URL {
+		t.Errorf("profile = %+v, want the new token on %s", p, h.fake.URL)
+	}
+}
+
+func TestWithTokenForceRevokesTheSignInItReplaces(t *testing.T) {
+	h, secret := tokenHarness(t)
+	old := h.seed("ci", compute(), time.Now().Add(time.Hour))
+	h.stdin = secret
+	h.mustRun("auth", "login", "--with-token", "--force", "--profile", "ci")
+	if p, _ := h.store.Load("ci"); p == nil || !p.IsToken() || p.RefreshToken != "" {
+		t.Errorf("profile = %+v, want the token", p)
+	}
+	if len(h.fake.Revoked) != 1 || h.fake.Revoked[0] != old.RefreshToken {
+		t.Errorf("revoked = %v, want [%s]", h.fake.Revoked, old.RefreshToken)
 	}
 }
 
@@ -356,28 +410,68 @@ func TestSaveProfileSavesWhenTheAccountCannotBeRead(t *testing.T) {
 }
 
 func TestSaveProfileRefusesBeforeCreatingAnything(t *testing.T) {
+	const corrupt = "{not json"
 	cases := []struct {
 		name string
 		args []string
 		want int
+		file string // what to write to the profile "ci" file first
 	}{
-		{"existing profile", []string{"--save-profile", "default"}, ExitAPI},
-		{"invalid name", []string{"--save-profile", "../x"}, ExitUsage},
-		{"force alone", []string{"--force"}, ExitUsage},
-		{"the profile signed in with, forced", []string{"--save-profile", "default", "--force"}, ExitUsage},
+		{"existing profile", []string{"--save-profile", "default"}, ExitAPI, ""},
+		{"corrupt existing profile", []string{"--save-profile", "ci"}, ExitAPI, corrupt},
+		{"invalid name", []string{"--save-profile", "../x"}, ExitUsage, ""},
+		{"empty name", []string{"--save-profile", ""}, ExitUsage, ""},
+		{"force alone", []string{"--force"}, ExitUsage, ""},
+		{"the profile signed in with, forced", []string{"--save-profile", "default", "--force"}, ExitUsage, ""},
+		{"the profile signed in with, other case", []string{"--save-profile", "DEFAULT", "--force"}, ExitUsage, ""},
 	}
 	for _, c := range cases {
 		h := tokensHarness(t, savedToken)
+		if c.file != "" {
+			if err := os.WriteFile(h.store.Path("ci"), []byte(c.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		args := append([]string{"service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d"}, c.args...)
 		if code := h.run(args...); code != c.want {
 			t.Errorf("%s: exit = %d, want %d\n%s", c.name, code, c.want, h.stderr)
 		}
-		if len(h.fake.WriteURLs) != 0 && c.name != "the profile signed in with, forced" {
+		if len(h.fake.WriteURLs) != 0 {
 			t.Errorf("%s: created a token before refusing: %v", c.name, h.fake.WriteURLs)
 		}
 		if p, err := h.store.Load("default"); err != nil || p.IsToken() {
 			t.Errorf("%s: the sign-in profile was replaced: %+v (%v)", c.name, p, err)
 		}
+		if c.file != "" {
+			if got, _ := os.ReadFile(h.store.Path("ci")); string(got) != c.file {
+				t.Errorf("%s: the profile file was changed: %q", c.name, got)
+			}
+		}
+	}
+}
+
+func TestSaveProfileReplacesACorruptProfileWithForce(t *testing.T) {
+	h := tokensHarness(t, savedToken)
+	if err := os.WriteFile(h.store.Path("ci"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d",
+		"--save-profile", "ci", "--force")
+	if p, err := h.store.Load("ci"); err != nil || p.AccessToken != "cak_saved-secret" {
+		t.Errorf("profile = %+v (%v), want the new token", p, err)
+	}
+}
+
+func TestSaveProfileForceRevokesTheSignInItReplaces(t *testing.T) {
+	h := tokensHarness(t, savedToken)
+	old := h.seed("ci", compute(), time.Now().Add(time.Hour))
+	h.mustRun("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d",
+		"--save-profile", "ci", "--force")
+	if p, _ := h.store.Load("ci"); p == nil || !p.IsToken() || p.AccessToken != "cak_saved-secret" {
+		t.Errorf("profile = %+v, want the token", p)
+	}
+	if len(h.fake.Revoked) != 1 || h.fake.Revoked[0] != old.RefreshToken {
+		t.Errorf("revoked = %v, want [%s]", h.fake.Revoked, old.RefreshToken)
 	}
 }
 
@@ -408,5 +502,154 @@ func TestSaveProfileFailureStillPrintsTheSecret(t *testing.T) {
 	}
 	if got := h.stdout.String(); got != "cak_saved-secret\n" {
 		t.Errorf("stdout = %q, want the secret, the only copy", got)
+	}
+}
+
+func TestTokenProfileHintsNameTheProfileAndANewTokenForEveryRefusal(t *testing.T) {
+	cases := []struct {
+		name    string
+		grant   *fakeapi.Grant
+		require map[string]string
+		args    []string
+		want    int
+		phrases []string
+	}{
+		{"protected scope missing", compute(), nil, []string{"vm", "delete", "vm-1", "--yes"}, ExitStepUp,
+			[]string{"was not granted protected:compute"}},
+		{"ordinary scope missing", compute(), map[string]string{"/v1/vms": "write:billing"}, []string{"vm", "list"}, ExitAPI,
+			[]string{"was not granted write:billing"}},
+		{"held but not paired", &fakeapi.Grant{Scopes: []string{"read:compute", "write:compute", "protected:compute"}}, nil,
+			[]string{"vm", "delete", "vm-1", "--yes"}, ExitStepUp,
+			[]string{"cannot do this action", "cannot be paired", "CLOUDAFRICA_TOKEN"}},
+	}
+	for _, c := range cases {
+		h, _ := tokenHarness(t)
+		h.fake.Require = c.require
+		secret, _ := h.fake.IssueRefresh(c.grant)
+		seedTokenProfile(t, h, secret, time.Now().Add(time.Hour))
+		if code := h.run(append([]string{"--profile", "ci"}, c.args...)...); code != c.want {
+			t.Errorf("%s: exit = %d, want %d\n%s", c.name, code, c.want, h.stderr)
+		}
+		got := h.stderr.String()
+		for _, want := range append(c.phrases, "profile ci", "auth login --with-token --force --profile ci") {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: stderr = %q, want %q", c.name, got, want)
+			}
+		}
+		if strings.Contains(got, "ca auth login\n") || strings.Contains(got, "Sign in again") {
+			t.Errorf("%s: stderr = %q: a token profile must not be told to sign in", c.name, got)
+		}
+	}
+}
+
+func TestTokenProfileIsRefusedOnAPlainHTTPEndpointOrWithoutAToken(t *testing.T) {
+	cases := []struct {
+		name     string
+		endpoint string
+		token    string
+	}{
+		{"plain http endpoint", "http://api.example.com", "cak_x"},
+		{"empty token", "", ""},
+	}
+	for _, c := range cases {
+		h, _ := tokenHarness(t)
+		delete(h.env, "CLOUDAFRICA_ENDPOINT")
+		p := &profile.Profile{Endpoint: cmp.Or(c.endpoint, h.fake.URL), Type: profile.TypeToken, AccessToken: c.token}
+		if err := h.store.Save("ci", p); err != nil {
+			t.Fatal(err)
+		}
+		if code := h.run("--profile", "ci", "vm", "list"); code != ExitUsage {
+			t.Errorf("%s: exit = %d, want %d\n%s", c.name, code, ExitUsage, h.stderr)
+		}
+		if len(h.fake.ReadURLs) != 0 {
+			t.Errorf("%s: requests = %v, want none", c.name, h.fake.ReadURLs)
+		}
+	}
+}
+
+func TestEnvTokenHintWinsOverASelectedTokenProfile(t *testing.T) {
+	h, secret := tokenHarness(t)
+	seedTokenProfile(t, h, secret, time.Now().Add(time.Hour))
+	h.env["CLOUDAFRICA_PROFILE"] = "ci"
+	h.env["CLOUDAFRICA_TOKEN"] = "bogus"
+	if code := h.run("vm", "list"); code != ExitAuth {
+		t.Fatalf("exit = %d, want %d\n%s", code, ExitAuth, h.stderr)
+	}
+	if got := h.stderr.String(); strings.Contains(got, "profile ci") || !strings.Contains(got, "CLOUDAFRICA_TOKEN") {
+		t.Errorf("stderr = %q, want the CLOUDAFRICA_TOKEN hint, not one about profile ci", got)
+	}
+}
+
+func TestLogoutOfATokenProfileWithoutExpiryOrIDSaysHowToRevoke(t *testing.T) {
+	h, secret := tokenHarness(t)
+	p := &profile.Profile{Endpoint: h.fake.URL, Type: profile.TypeToken, AccessToken: secret}
+	if err := h.store.Save("ci", p); err != nil {
+		t.Fatal(err)
+	}
+	h.mustRun("--profile", "ci", "auth", "logout")
+	for _, want := range []string{"still valid until it is revoked", "revoke it in the portal"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr = %q, want %q", h.stderr, want)
+		}
+	}
+}
+
+func TestAuthStatusOfATokenProfileShowsExpiredAndNever(t *testing.T) {
+	cases := []struct {
+		name   string
+		expiry time.Time
+		want   string
+	}{
+		{"past expiry", time.Now().Add(-time.Hour), "(expired)"},
+		{"no expiry", time.Time{}, "never"},
+	}
+	for _, c := range cases {
+		h, secret := tokenHarness(t)
+		seedTokenProfile(t, h, secret, c.expiry)
+		h.mustRun("--profile", "ci", "auth", "status", "-o", "table")
+		if !strings.Contains(h.stdout.String(), c.want) {
+			t.Errorf("%s: status = %q, want %q", c.name, h.stdout, c.want)
+		}
+	}
+}
+
+// A token profile saved while the browser flow runs is not ours to replace: the sign-in is refused,
+// the grant it just made is revoked, and the token stays.
+func TestSignInRefusesATokenProfileSavedDuringTheBrowserFlow(t *testing.T) {
+	h, secret := tokenHarness(t)
+	h.browser = func(u string) error {
+		seedTokenProfile(t, h, secret, time.Now().Add(time.Hour))
+		return followBrowser(u)
+	}
+	if code := h.run("auth", "login", "--profile", "ci"); code == 0 {
+		t.Fatalf("a sign-in replaced a token profile saved during the flow\n%s", h.stderr)
+	}
+	if p, _ := h.store.Load("ci"); p == nil || !p.IsToken() || p.AccessToken != secret {
+		t.Errorf("profile = %+v, want the token kept", p)
+	}
+	if len(h.fake.Revoked) != 1 {
+		t.Errorf("revoked = %v, want the grant the refused sign-in made", h.fake.Revoked)
+	}
+}
+
+func TestSaveProfileFailureWithStdoutClosedNamesTheTokenToRevoke(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a read-only directory does not stop root")
+	}
+	h := tokensHarness(t, savedToken)
+	h.failStdout = true
+	if err := os.Chmod(h.store.Dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(h.store.Dir, 0o700) })
+	code := h.run("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d",
+		"--save-profile", "ci")
+	if code == 0 {
+		t.Fatalf("want an error\n%s", h.stderr)
+	}
+	for _, want := range []string{"neither saved", "service-tokens revoke 0b3f9d52"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("stderr = %q, want %q", h.stderr, want)
+		}
 	}
 }

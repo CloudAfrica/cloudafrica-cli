@@ -77,8 +77,8 @@ type session struct {
 	name     string // profile name; "" for CLOUDAFRICA_TOKEN
 	endpoint string
 	envToken bool
-	// tokenProfile is set when the credential is the API token a profile stores: it never signs in
-	// again or pairs, so a refusal has no remedy but a new token.
+	// tokenProfile is set when the credential is the API token a profile stores: it is never refreshed,
+	// signed in again or paired, so an expired, revoked or under-scoped token needs a new one.
 	tokenProfile bool
 	// elevation is CLOUDAFRICA_ELEVATION for CLOUDAFRICA_TOKEN, else "".
 	elevation string

@@ -68,8 +68,10 @@ func (a *App) authCmd() *cobra.Command {
 			"sign-in that holds a protected: scope also allows protected actions such as vms delete, for the " +
 			"account's elevation window; choose a Write level or lower on the consent page to leave them off.\n\n" +
 			"With --with-token it reads an API token from stdin instead, checks it against the API and stores it " +
-			"as the profile, which then sends it as CLOUDAFRICA_TOKEN would. The token never goes on the command " +
-			"line, so it stays out of shell history. It replaces an existing profile only with --force.",
+			"as the profile, which then sends it as CLOUDAFRICA_TOKEN would for a token that needs no pairing: a " +
+			"personal token with a protected: scope must be paired, so use CLOUDAFRICA_TOKEN for it. The token never " +
+			"goes on the command line, so it stays out of shell history. It replaces an existing profile only with " +
+			"--force.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if force && !withToken {
@@ -116,7 +118,8 @@ func (a *App) authCmd() *cobra.Command {
 		Use:     "elevate",
 		Short:   "Allow protected actions (such as vms delete) for this sign-in or API token",
 		Example: "  ca auth elevate",
-		Long: "Allow protected actions for the selected profile's sign-in. A sign-in that is already paired is " +
+		Long: "Allow protected actions for the selected profile's sign-in (a profile that holds an API token is " +
+			"refused: set CLOUDAFRICA_TOKEN to a personal token instead). A sign-in that is already paired is " +
 			"left alone; otherwise it signs in again with the profile's scopes, because approving a sign-in that " +
 			"holds a protected: scope on the consent page pairs it for the account's elevation window, and then " +
 			"checks that the sign-in is paired.\n\n" +
@@ -145,7 +148,7 @@ func (a *App) authCmd() *cobra.Command {
 
 	status := &cobra.Command{
 		Use:   "status",
-		Short: "Show the selected profile's sign-in",
+		Short: "Show the selected profile's sign-in or API token",
 		Args:  noArgs,
 		RunE:  func(*cobra.Command, []string) error { return a.authStatus() },
 	}
@@ -157,7 +160,7 @@ func (a *App) authCmd() *cobra.Command {
 	}
 	logout := &cobra.Command{
 		Use:   "logout",
-		Short: "Revoke the selected profile's session and delete the profile",
+		Short: "Delete the selected profile and revoke its sign-in (a stored API token is deleted but stays valid)",
 		Args:  noArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return a.logout(cmd.Context()) },
 	}
@@ -177,16 +180,7 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		return used, err
 	}
 	if old.IsToken() {
-		// A new profile takes CLOUDAFRICA_ENDPOINT, else DefaultEndpoint, so carry the token's endpoint along.
-		other := a.exe() + " auth login --profile <name>"
-		if a.envEndpoint() == "" && old.Endpoint != DefaultEndpoint {
-			other = "CLOUDAFRICA_ENDPOINT=" + old.Endpoint + " " + other
-		}
-		return used, &hintedError{
-			err: fmt.Errorf("profile %q holds an API token, and a sign-in would replace it", name),
-			hint: "Sign in under another profile with `" + other + "`, or run `" +
-				profileCmd(a.exe()+" auth logout", name) + "` first to remove the token.",
-		}
+		return used, a.signInWouldReplaceToken(name, old)
 	}
 	endpoint := a.envEndpoint()
 	if endpoint == "" && old != nil {
@@ -306,6 +300,12 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	if cur, err := a.Store.Load(name); err == nil {
 		old = cur
 	}
+	// The browser flow ran without the lock: a token profile saved meanwhile is not ours to replace.
+	if old.IsToken() {
+		release()
+		herr := a.signInWouldReplaceToken(name, old)
+		return used, a.rejectSession(ctx, p, herr.err, herr.hint)
+	}
 	err = a.Store.Save(name, p)
 	release()
 	if err != nil {
@@ -327,6 +327,20 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	}
 	fmt.Fprintf(a.Stderr, "Signed in to %s as profile %q.\n", orUnknown(who), name)
 	return used, nil
+}
+
+// signInWouldReplaceToken refuses a sign-in over name, which holds the token profile tok.
+func (a *App) signInWouldReplaceToken(name string, tok *profile.Profile) *hintedError {
+	// A new profile takes CLOUDAFRICA_ENDPOINT, else DefaultEndpoint, so carry the token's endpoint along.
+	other := a.exe() + " auth login --profile <name>"
+	if a.envEndpoint() == "" && tok.Endpoint != DefaultEndpoint {
+		other = "CLOUDAFRICA_ENDPOINT=" + tok.Endpoint + " " + other
+	}
+	return &hintedError{
+		err: fmt.Errorf("profile %q holds an API token, and a sign-in would replace it", name),
+		hint: "Sign in under another profile with `" + other + "`, or run `" +
+			profileCmd(a.exe()+" auth logout", name) + "` first to remove the token.",
+	}
 }
 
 // profileCmd is cmd with --profile name, unless name is the default profile.

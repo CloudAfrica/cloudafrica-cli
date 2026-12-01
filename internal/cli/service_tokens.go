@@ -54,7 +54,7 @@ func (a *App) serviceTokenCreate() *cobra.Command {
 			"service token or personal API token cannot create another token. Listing and revoking tokens need " +
 			"read:tokens and write:tokens, which a default sign-in leaves out: add them with --scope.\n\n" +
 			"--save-profile NAME stores the token as a profile instead of printing it, so `ca --profile NAME ...` " +
-			"uses it, as CLOUDAFRICA_TOKEN would be. The profile file holds the token in plain text with the " +
+			"uses it, as CLOUDAFRICA_TOKEN would (a service token needs no pairing). The profile file holds the token in plain text with the " +
 			"token's full level: use it on a dedicated, single-user machine, or pipe the secret to " +
 			"`ca auth login --with-token` on the machine that needs it. It replaces an existing profile only " +
 			"with --force.",
@@ -93,9 +93,9 @@ func (a *App) serviceTokenCreate() *cobra.Command {
 						"because only an interactive sign-in can hold %s; use a profile made by `%s`", s.name,
 						protectedTokensScope, a.exe()+" auth login --no-device --scope "+protectedTokensScope))
 				}
-				if save != "" && save == s.name {
-					return usageErr(fmt.Errorf("--save-profile %q is the profile this command signs in with: "+
-						"saving the token there would replace the sign-in", save))
+				if save != "" && strings.EqualFold(save, s.name) {
+					return usageErr(fmt.Errorf("--save-profile %q is, or differs only by case from, the profile this "+
+						"command signs in with: saving the token there would replace the sign-in", save))
 				}
 				if project != "" {
 					id, _, err := a.resolveName(cmd.Context(), s, "project", project)

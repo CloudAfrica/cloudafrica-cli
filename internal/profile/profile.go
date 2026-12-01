@@ -34,7 +34,7 @@ type Profile struct {
 	RefreshToken string    `json:"refreshToken,omitempty"`
 	// Type is "" for a browser or device sign-in and TypeToken for a stored API token. A token
 	// profile keeps the secret in AccessToken and its end of life in Expiry (zero: no expiry),
-	// has no refresh token, and is sent as CLOUDAFRICA_TOKEN would be.
+	// has no refresh token, and is sent as a static bearer token, never paired.
 	Type string `json:"type,omitempty"`
 	// TokenID is the token's id, for a token profile whose API reported one.
 	TokenID string `json:"tokenId,omitempty"`

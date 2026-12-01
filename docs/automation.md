@@ -65,8 +65,10 @@ The secret cannot be read again. Store it in your CI secret store or secret mana
 
 A CI job takes its token from the CI secret store, which is the best place for it. A server that runs
 `ca` by itself, such as a build host, can keep the token in a **token profile** instead. `ca --profile
-ci vms list` then sends that token, just as `CLOUDAFRICA_TOKEN` would. A token profile is never
-refreshed, and it is refused with a plain message once the token expires.
+ci vms list` then sends that token, as `CLOUDAFRICA_TOKEN` would for a token that needs no pairing. A
+token profile is never refreshed, and it is refused with a plain message once the token expires. A
+personal token with a `protected:` scope must be paired with `ca auth elevate`, which a profile
+cannot carry: use `CLOUDAFRICA_TOKEN` for it.
 
 The usual way is to create the token on a workstation and pipe it straight to the server. The secret
 goes from `ca`'s stdout over the SSH channel into the remote `ca`'s stdin. It touches no file or
@@ -80,7 +82,9 @@ ca service-tokens create --name build-01 --level operator --expires 90d \
 
 `ca auth login --with-token` reads the token from stdin, checks it with the API, and stores it. It
 never takes the secret as an argument. The same command saves a token made in the portal. It replaces
-an existing profile only with `--force`, which is how a rotated token goes in.
+an existing profile only with `--force`, which is how a rotated token goes in. If this step fails after
+`create` ran, the token exists and the piped secret is gone: revoke it with `ca service-tokens revoke <id>`
+(the id is on the workstation's stderr) and create it again.
 
 The device sign-in cannot create a token, because it never holds `protected:tokens`, so create the token
 where a browser is and send it to the headless machine this way.
@@ -98,7 +102,7 @@ is printed after all, because the API will not show it again.
 
 `ca auth status` and `ca auth list` show a token profile's type, account and expiry, never the secret.
 `ca auth logout --profile ci` deletes the file. It does not revoke the token: that needs
-`ca service-tokens revoke <id>` from a sign-in. `ca service-tokens create` refuses to run under a token profile.
+`ca service-tokens revoke <id>` from a sign-in that holds `write:tokens` (see below). `ca service-tokens create` refuses to run under a token profile.
 
 ## Listing and revoking
 

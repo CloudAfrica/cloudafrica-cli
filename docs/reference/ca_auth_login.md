@@ -6,7 +6,7 @@ Sign in through the browser
 
 Sign in through the browser and store the session in a profile. With --device, or by default over SSH and on Linux or BSD without a display, ca prints a URL and a code to use in a browser on any machine; --no-device keeps the browser on this one. With one account, the sign-in is for it. One profile holds one account: with several, the sign-in is for the account open in the portal in the browser that approves it, so open it there first, then sign in under its own --profile. The consent page names the account: press Deny if it is the wrong one. --account names the account by id instead, and moves a signed-in profile to it. Without it, signing in again to a profile stays in the account it is signed in to. Approving a sign-in that holds a protected: scope also allows protected actions such as vms delete, for the account's elevation window; choose a Write level or lower on the consent page to leave them off.
 
-With --with-token it reads an API token from stdin instead, checks it against the API and stores it as the profile, which then sends it as CLOUDAFRICA_TOKEN would. The token never goes on the command line, so it stays out of shell history. It replaces an existing profile only with --force.
+With --with-token it reads an API token from stdin instead, checks it against the API and stores it as the profile, which then sends it as CLOUDAFRICA_TOKEN would for a token that needs no pairing: a personal token with a protected: scope must be paired, so use CLOUDAFRICA_TOKEN for it. The token never goes on the command line, so it stays out of shell history. It replaces an existing profile only with --force.
 
 ```
 ca auth login [flags]

@@ -26,27 +26,48 @@ var errProfileExists = errors.New("profile already exists")
 
 // saveTokenProfile stores p, a token profile, as name. An existing profile is replaced only
 // with force, because a sign-in's refresh token or another token would be lost with it.
-// Under the profile lock, so a refresh in another process cannot save over it.
+// Under the profile lock, so a refresh in another process cannot save over it. A sign-in replaced
+// under force is revoked, as login revokes the grant it replaces.
 func (a *App) saveTokenProfile(ctx context.Context, name string, p *profile.Profile, force bool) error {
-	release, err := a.Store.Lock(ctx, name)
+	old, err := a.replaceProfileLocked(ctx, name, p, force)
 	if err != nil {
 		return err
 	}
+	if old != nil && old.RefreshToken != "" {
+		if err := a.revokeOld(ctx, old); err != nil {
+			fmt.Fprintf(a.Stderr, "Warning: the previous session for this profile could not be revoked (%v); "+
+				"remove it under Connected apps in the portal.\n", err)
+		}
+	}
+	return nil
+}
+
+// replaceProfileLocked saves p as name under the profile lock and returns the profile it replaced,
+// nil if there was none or it was unreadable.
+func (a *App) replaceProfileLocked(ctx context.Context, name string, p *profile.Profile, force bool) (*profile.Profile, error) {
+	release, err := a.Store.Lock(ctx, name)
+	if err != nil {
+		return nil, err
+	}
 	defer release()
+	old, lerr := a.Store.Load(name)
+	if lerr != nil {
+		old = nil
+	}
 	if !force {
-		switch _, err := a.Store.Load(name); {
-		case errors.Is(err, profile.ErrNotFound):
-		case err == nil, errors.Is(err, profile.ErrCorrupt):
-			return &hintedError{
+		switch {
+		case errors.Is(lerr, profile.ErrNotFound):
+		case lerr == nil, errors.Is(lerr, profile.ErrCorrupt):
+			return nil, &hintedError{
 				err: fmt.Errorf("%w: %q", errProfileExists, name),
 				hint: "Pick another name, or add --force to replace it. `" + profileCmd(a.exe()+" auth logout", name) +
 					"` removes a sign-in first.",
 			}
 		default:
-			return err
+			return nil, lerr
 		}
 	}
-	return a.Store.Save(name, p)
+	return old, a.Store.Save(name, p)
 }
 
 // newTokenProfile is the profile for a token read from an API: the account it is bound to, its
@@ -122,8 +143,15 @@ func (a *App) readTokenSecret() (string, error) {
 }
 
 // loginWithToken reads a token from stdin, checks it against the API and stores it as profile name.
+// The endpoint is CLOUDAFRICA_ENDPOINT, else the existing profile's, else the default.
 func (a *App) loginWithToken(ctx context.Context, name string, force bool) error {
 	endpoint := a.envEndpoint()
+	if endpoint == "" {
+		// Replacing a profile keeps its endpoint, as a sign-in does; an unreadable one falls to the default.
+		if cur, err := a.Store.Load(name); err == nil {
+			endpoint = cur.Endpoint
+		}
+	}
 	if endpoint == "" {
 		endpoint = DefaultEndpoint
 	}
@@ -183,8 +211,8 @@ func (a *App) tokenProfileName() string {
 	return ""
 }
 
-// tokenProfileHint is the remedy under a refusal of the token stored in profile name. A token
-// cannot be signed in again or paired, so every remedy is a new token.
+// tokenProfileHint is the remedy under a refusal of the token stored in profile name. A token profile
+// is never signed in again or paired, so the remedy is a new token.
 func (a *App) tokenProfileHint(err error, name string) string {
 	var he *hintedError
 	if errors.As(err, &he) {
@@ -197,7 +225,8 @@ func (a *App) tokenProfileHint(err error, name string) string {
 		if slug == "insufficient-scope" && sc != "" {
 			return "The token in profile " + name + " was not granted " + sc + ". " + fresh
 		}
-		return "The token in profile " + name + " cannot do this action. " + fresh
+		return "The token in profile " + name + " cannot do this action, and a profile cannot be paired. " + fresh +
+			" A personal token that needs pairing must be used as CLOUDAFRICA_TOKEN instead."
 	}
 	if sc := missingOrdinaryScope(err); sc != "" {
 		return "The token in profile " + name + " was not granted " + sc + ". " + fresh
@@ -209,8 +238,8 @@ func (a *App) tokenProfileHint(err error, name string) string {
 	return ""
 }
 
-// tokenProfileSession is the session for the token profile name: the token is sent as
-// CLOUDAFRICA_TOKEN would be, over TLS, and never refreshed. A token past its expiry is refused here
+// tokenProfileSession is the session for the token profile name: the token is sent over TLS, never
+// refreshed and never paired (no elevation, whatever CLOUDAFRICA_ELEVATION says). A token past its expiry is refused here
 // rather than sent, so the failure names the profile.
 func (a *App) tokenProfileSession(name string, p *profile.Profile) (*session, error) {
 	if err := auth.RequireTLS(p.Endpoint); err != nil {
@@ -275,7 +304,8 @@ func tokenStillValid(exe string, p *profile.Profile) string {
 	}
 	revoke := "revoke it in the portal"
 	if p.TokenID != "" {
-		revoke = "revoke it with `" + exe + " service-tokens revoke " + p.TokenID + "` from a sign-in, or in the portal"
+		revoke = "revoke it with `" + exe + " service-tokens revoke " + p.TokenID +
+			"` from a sign-in that holds write:tokens, or in the portal"
 	}
 	return "The token is still valid " + until + "; " + revoke + "."
 }

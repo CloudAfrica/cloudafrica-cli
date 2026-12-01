@@ -10,7 +10,7 @@ The token can carry only scopes your own sign-in holds, and never a tokens scope
 
 Creating a token is a protected action, so it needs a sign-in with the protected:tokens scope, which `ca auth login --no-device --scope protected:tokens` gives. A device sign-in cannot hold it, and a service token or personal API token cannot create another token. Listing and revoking tokens need read:tokens and write:tokens, which a default sign-in leaves out: add them with --scope.
 
---save-profile NAME stores the token as a profile instead of printing it, so `ca --profile NAME ...` uses it, as CLOUDAFRICA_TOKEN would be. The profile file holds the token in plain text with the token's full level: use it on a dedicated, single-user machine, or pipe the secret to `ca auth login --with-token` on the machine that needs it. It replaces an existing profile only with --force.
+--save-profile NAME stores the token as a profile instead of printing it, so `ca --profile NAME ...` uses it, as CLOUDAFRICA_TOKEN would (a service token needs no pairing). The profile file holds the token in plain text with the token's full level: use it on a dedicated, single-user machine, or pipe the secret to `ca auth login --with-token` on the machine that needs it. It replaces an existing profile only with --force.
 
 ```
 ca service-tokens create [flags]
