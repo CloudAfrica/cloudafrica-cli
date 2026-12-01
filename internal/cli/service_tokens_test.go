@@ -35,10 +35,11 @@ func TestServiceTokenCreatePrintsOnlyTheSecretOnStdout(t *testing.T) {
 	if body["name"] != "ci" || body["level"] != "operator" || body["projectId"] != "prj-1" {
 		t.Errorf("body = %v", body)
 	}
-	if got := body["scopes"].([]any); len(got) != 2 || got[0] != "read:compute" || got[1] != "write:compute" {
+	if got, _ := body["scopes"].([]any); len(got) != 2 || got[0] != "read:compute" || got[1] != "write:compute" {
 		t.Errorf("scopes = %v", got)
 	}
-	at, err := time.Parse(time.RFC3339, body["expiresAt"].(string))
+	expiresAt, _ := body["expiresAt"].(string)
+	at, err := time.Parse(time.RFC3339, expiresAt)
 	if err != nil || time.Until(at) < 89*24*time.Hour || time.Until(at) > 91*24*time.Hour {
 		t.Errorf("expiresAt = %v (%v), want about 90 days away", body["expiresAt"], err)
 	}
