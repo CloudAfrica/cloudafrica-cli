@@ -68,18 +68,65 @@ epoch seconds only.
 - `ca vms backup-policy get` shows a VM's backup policy; `ca vms backup-policy set` and `ca vms backup-policy delete` change it, and `ca vms backup-policy preview-rotation` shows what a retention set would delete.
 - `ca backup-policies list` shows the backup policy of every live VM, `ca backup-windows list` the backup window catalogue, and `ca account backup-retention` how long a deleted VM's newest backup is kept.
 
-For example, taking a backup now:
+### Backup policy
+
+A policy says when a VM is backed up and what is kept. `--cadence-kind` is `daily`, `weekly` or `monthly`. `--cadence-day` is the day of the week (1 to 7) for weekly, and the day of the month (1 to 28, or -1 for the last day) for monthly. `--window-preference` is `overnight`, `morning`, `afternoon` or `evening`; `ca backup-windows list` shows the four windows as they are set now. `--paused` starts the policy paused.
+
+What is kept is either a catalogue plan, with `--plan-id`, or your own retention. Retention has no flag, so it goes in `-d`, for example `-d '{"retention": {"keepWeekly": 8}}'` to keep 8 weekly backups. Give a plan or a cadence with retention, not both.
+
+`ca vms backup-policy set` replaces the whole policy: a retention tier you leave out is dropped, not kept. It is refused for a VM that another scheduler already backs up. Before you shorten retention, send the new policy to `ca vms backup-policy preview-rotation`: it changes nothing and shows what the next rotation would delete. A protected backup (`ca vms backups set-protection --protected`) is never deleted by rotation.
+
+`ca vms backup-policy delete` stops future backups and keeps the existing ones. `ca account backup-retention` is a live value: `0` means the newest backup of a deleted VM goes at the next sweep.
+
+For example, a VM's policy:
 
 ```sh
-ca vms backups create --vm web-01
+ca vms backup-policy get --vm web-01
+```
+
+```text
+PLAN       CADENCE  DAY  WINDOW   PAUSED  LAST RUN
+Long-term  daily         evening  no      2026-11-30 23:15 SAST
+```
+
+### Taking, deleting and restoring a backup
+
+`ca vms backups create` takes a backup now, in addition to the policy and not instead of it. `--mode` is what the guest does meanwhile: `snapshot` (no downtime), `suspend` or `stop`. `--compress` is `zstd`, `lzo`, `gzip` or `none`, and `--notes` is a one-line note of at most 120 characters.
+
+`ca vms backups delete` is permanent. A restore needs the backup's start time, which `ca vms backups list` shows (newest first). Deleting a backup, deleting a policy and restoring all need `protected:backup`.
+
+- `ca vms restore` puts the VM back to a backup and overwrites everything written since.
+- `ca vms backups restore-to-new-vm` leaves the VM as it is and makes a new, billable VM from the backup. It needs `--name`, `--datacenter-slug` (from `ca vms backups restore-sites list`) and `--terms-accepted`. Without `--vpc-resource-id` the new VM is public-only and needs `--public-ip`. It also needs `write:compute`, and `protected:network` with `--public-ip`. An empty `restore-sites list` means the backup cannot be restored to a new VM.
+
+For example, a VM's backups, newest first:
+
+```sh
+ca vms backups list --vm web-01
+```
+
+```text
+STARTED                SIZE      DURATION S  PROTECTED  ORIGIN     DESCRIPTION
+2026-11-30 23:15 SAST  54.0 GiB  11          no         automated  Scheduled · Long-term · Every day at 23:15
+2026-11-29 23:15 SAST  54.0 GiB  11          no         automated  Scheduled · Long-term · Every day at 23:15
+2026-11-28 23:15 SAST  54.0 GiB  11          no         automated  Scheduled · Long-term · Every day at 23:15
 ```
 
 ## Placement groups
 
 `ca placement-groups list` shows the placement groups and `ca placement-groups get` one of them. `ca placement-groups create` makes one and `ca placement-groups delete` removes it. `ca placement-groups members add` puts a VM in a group and `ca placement-groups members remove` takes it out.
 
-For example, adding a VM to the `spread` group:
+A group has a strategy: `spread` keeps its VMs on different hosts, and `gather` keeps them together. `create` needs `--name`, `--strategy` and `--datacenter-id`, the datacenter's slug from `ca datacenters list`.
+
+A group only constrains where a VM is placed next. Adding a running VM does not move it, and removing a VM or deleting the group leaves every VM where it is. Adding a VM that is already in the group changes nothing. A VM in another group is refused, and so is a group at its member limit.
+
+For example, the placement groups of an account:
 
 ```sh
-ca placement-groups members add web-01 --placement-group spread
+ca placement-groups list
+```
+
+```text
+ID             NAME       STRATEGY  DATACENTER  HEALTH     MEMBERS  MAX
+pg_ogiqt8a9ub  b4-retest  spread    teraco-jb1  violated   3        10
+pg_g92ue5329e  christest  spread    teraco-jb1  satisfied  2        10
 ```

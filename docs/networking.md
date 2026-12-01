@@ -54,12 +54,17 @@ A firewall rule lets traffic through to a VM or to a VIP's public IP. It has a p
 
 Each change waits for the operation to finish; `--no-wait` prints it and returns.
 
+For example, a VM's rules, with one you added after the two the platform manages:
+
 ```sh
-ca vms firewall-rules create --vm web-01 --protocol tcp --from-port 22 --to-port 22 --source 203.0.113.0/24 \
-  --description "office SSH"
 ca vms firewall-rules list --vm web-01
-ca vms firewall-rules update fw_8k2m4q7x3a --vm web-01 --protocol tcp --from-port 22 --to-port 22 --source 198.51.100.0/24
-ca vms firewall-rules delete fw_8k2m4q7x3a --vm web-01 --yes
+```
+
+```text
+ID             DIRECTION  ACTION  PROTOCOL  SOURCE          FROM PORT  TO PORT  STATUS  DESCRIPTION
+fw_sbdni9yqpt  OUT        REJECT  TCP                       25         25       active  nebula-platform
+fw_kipcsbf3u9  IN         ACCEPT  ICMP                                          active  nebula-platform
+fw_7j6d4y5eu3  IN         ACCEPT  TCP       203.0.113.0/24  22         22       active  office SSH
 ```
 
 ## Every address
