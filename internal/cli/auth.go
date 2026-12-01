@@ -447,7 +447,7 @@ func (a *App) elevateSignIn(ctx context.Context, s *session) error {
 	case !errors.Is(perr, errStillNotPaired):
 		return perr
 	}
-	used, err := a.login(ctx, s.name, "", flowAuto)
+	used, err := a.login(ctx, s.name, "", loginFlowFor(s, ""))
 	if err != nil {
 		return err
 	}

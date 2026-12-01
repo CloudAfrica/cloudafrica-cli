@@ -95,20 +95,22 @@ func (a *App) serviceTokenCreate() *cobra.Command {
 				c := r.JSON201
 				if c == nil || c.Token == nil || *c.Token == "" || c.Id == nil {
 					return errors.New("the API created a token but answered without its secret, so it cannot be used: " +
-						"revoke it with `ca service-tokens list` and `ca service-tokens revoke <id>`, then create it again")
+						"revoke it with `" + profileCmd(a.exe()+" service-tokens list", s.name) + "` and `" +
+						profileCmd(a.exe()+" service-tokens revoke <id>", s.name) + "`, then create it again")
 				}
 				// The secret goes out first and its failure is the error: a failed note on stderr must not
 				// cost the only copy of it.
 				if _, err := fmt.Fprintln(a.Stdout, *c.Token); err != nil {
 					return &hintedError{
 						err: fmt.Errorf("the token was created but its secret could not be written: %w", err),
-						hint: fmt.Sprintf("The secret cannot be read again. Revoke the token with `%s service-tokens revoke %s`, "+
-							"then create it again.", a.exe(), *c.Id),
+						hint: fmt.Sprintf("The secret cannot be read again. Revoke the token with `%s`, then create it again.",
+							profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name)),
 					}
 				}
 				_, _ = fmt.Fprintf(a.Stderr, "Created service token %s (id %s), valid until %s.\n"+
-					"The secret is printed once. Revoke the token with `%s service-tokens revoke %s`.\n",
-					req.Name, *c.Id, req.ExpiresAt.UTC().Format(time.RFC3339), a.exe(), *c.Id)
+					"The secret is printed once. Revoke the token with `%s`.\n",
+					req.Name, *c.Id, req.ExpiresAt.UTC().Format(time.RFC3339),
+					profileCmd(a.exe()+" service-tokens revoke "+*c.Id, s.name))
 				return nil
 			})
 		},

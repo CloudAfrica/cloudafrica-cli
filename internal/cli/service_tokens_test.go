@@ -272,3 +272,64 @@ func TestProtectedTokensHints(t *testing.T) {
 		})
 	}
 }
+
+const notPairedBody = `{"type":"https://docs.cloudafrica.net/errors/not-paired","title":"Client not paired","status":403}`
+
+// A not-paired refusal on a sign-in that holds protected:tokens must re-login in the browser: a device
+// sign-in would replace the grant with one that lacks the scope.
+func TestServiceTokenCreateNotPairedRelogsInWithTheBrowser(t *testing.T) {
+	h := tokensHarness(t, notPairedBody)
+	p, _ := h.store.Load("default")
+	p.ExtraScopes = []string{"protected:tokens"}
+	if err := h.store.Save("default", p); err != nil {
+		t.Fatal(err)
+	}
+	h.fake.Canned["POST /v1/service-tokens"] = fakeapi.Canned{Status: 403, Body: notPairedBody}
+	h.env["SSH_CONNECTION"] = "1 2 3 4"
+	h.tty = true
+	h.stdin = "y\n"
+	h.run("service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+	if len(h.fake.DeviceAuthorizations) != 0 || len(h.fake.Authorizations) != 1 ||
+		!strings.Contains(h.fake.Authorizations[0].Get("scope"), "protected:tokens") {
+		t.Errorf("device %d, browser %d, want one browser authorization asking for protected:tokens; stderr %s",
+			len(h.fake.DeviceAuthorizations), len(h.fake.Authorizations), h.stderr)
+	}
+}
+
+func TestElevateSignInKeepsProtectedTokensOverSSH(t *testing.T) {
+	h := newHarness(t)
+	g := &fakeapi.Grant{Scopes: append(slices.Clone(defaultScopes), "protected:tokens")}
+	h.seed("default", g, time.Now().Add(time.Hour))
+	h.env["SSH_CONNECTION"] = "1 2 3 4"
+	h.tty = true
+	h.run("auth", "elevate")
+	if len(h.fake.DeviceAuthorizations) != 0 || len(h.fake.Authorizations) != 1 {
+		t.Errorf("device %d, browser %d, want one browser authorization; stderr %s",
+			len(h.fake.DeviceAuthorizations), len(h.fake.Authorizations), h.stderr)
+	}
+}
+
+// A remedy names the profile it was run under.
+func TestServiceTokenCreateRemediesNameTheProfile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body       string
+		failStdout bool
+		want       string
+	}{
+		"note":           {createdToken, false, "service-tokens revoke 0b3f9d52 --profile ci"},
+		"write failed":   {createdToken, true, "service-tokens revoke 0b3f9d52 --profile ci"},
+		"missing secret": {`{"id":"0b3f9d52","details":{"id":"0b3f9d52"}}`, false, "service-tokens revoke <id> --profile ci"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.seed("ci", &fakeapi.Grant{Scopes: []string{"read:compute", "protected:tokens"}}, time.Now().Add(time.Hour))
+			h.fake.Require = map[string]string{"/v1/service-tokens": "protected:tokens"}
+			h.fake.Canned = map[string]fakeapi.Canned{"POST /v1/service-tokens": {Status: 201, Body: tc.body}}
+			h.failStdout = tc.failStdout
+			h.run("--profile", "ci", "service-tokens", "create", "--name", "ci", "--scope", "read:compute", "--expires", "1d")
+			if !strings.Contains(h.stderr.String(), tc.want) {
+				t.Errorf("stderr = %q, want it to contain %q", h.stderr, tc.want)
+			}
+		})
+	}
+}
