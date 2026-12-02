@@ -43,5 +43,6 @@ ca vms [flags]
 * [ca vms shutdown](ca_vms_shutdown.md)	 - Shut down a virtual machine gracefully
 * [ca vms ssh-keys](ca_vms_ssh-keys.md)	 - Manage the SSH keys on a VM
 * [ca vms start](ca_vms_start.md)	 - Start a virtual machine
+* [ca vms tags](ca_vms_tags.md)	 - Manage tags
 * [ca vms vips](ca_vms_vips.md)	 - Manage a VM's virtual IP membership
 

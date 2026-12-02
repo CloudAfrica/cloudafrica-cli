@@ -88,6 +88,7 @@ aliases:
   vpcs internal-dns: []
   ips: [ip-address]
   service-tokens: []
+  vms tags: []
 
 resources:
   vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^vm_[2-9a-km-z]{10}$'}
@@ -142,12 +143,26 @@ exclude:
 
 operations:
   listVms:
-    apiText: "492da48d81ce"
+    apiText: "98c9d5d2b97f"
     long: >-
-      Lists your VMs, each with its full details. --slug narrows it to the VM with that name.
+      Lists your VMs, each with its full details. --slug narrows it to the VM with that name. --tag env keeps
+      VMs that have the tag env, and --tag env=prod keeps VMs whose env is prod. Repeat --tag to require
+      every one.
     flags:
       slug: {help: only the VM with this slug}
-    example: ca vms list
+      tag: {help: "only VMs with this tag: key or key=value", verbatim: true}
+    example: |
+      ca vms list
+      ca vms list --tag env=prod
+  setVmTags:
+    apiText: "029af233b4f6"
+    long: >-
+      Replaces the VM's whole tag map with the one in --data, then prints the VM with its new tags. A tag you
+      leave out is removed, and {"tags":{}} clears them all. Needs write:compute.
+    positional: id
+    example: |
+      ca vms tags set web-01 --data '{"tags":{"env":"prod","team":"web"}}'
+      ca vms tags set web-01 --data '{"tags":{}}'
   getVm:
     apiText: "6b36bb89da0a"
     long: >-
@@ -950,6 +965,7 @@ columns:
       - {header: DATACENTER, path: datacenter}
       - {header: PRIVATE IP, path: privateIp}
       - {header: PUBLIC IP, path: publicIp}
+      - {header: TAGS, path: tags, format: tags}
   PublicOperationDto:
     columns:
       - {header: ID, path: id}

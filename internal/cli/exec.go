@@ -178,7 +178,11 @@ func (a *App) genCommand(op cmdspec.Op) *cobra.Command {
 		case "boolean":
 			f.Bool(fl.Flag, false, help)
 		case "stringList":
-			f.StringSlice(fl.Flag, nil, strings.TrimSpace(help+" (repeat the flag or separate values with commas)"))
+			if fl.Verbatim {
+				f.StringArray(fl.Flag, nil, strings.TrimSpace(help+" (repeat the flag for each value)"))
+			} else {
+				f.StringSlice(fl.Flag, nil, strings.TrimSpace(help+" (repeat the flag or separate values with commas)"))
+			}
 		default:
 			f.String(fl.Flag, "", help)
 		}
@@ -505,7 +509,12 @@ func fieldValue(f *pflag.FlagSet, fl cmdspec.Field) (v any, set bool, err error)
 		b, _ := f.GetBool(fl.Flag)
 		return b, true, nil
 	case "stringList":
-		list, _ := f.GetStringSlice(fl.Flag)
+		var list []string
+		if fl.Verbatim {
+			list, _ = f.GetStringArray(fl.Flag)
+		} else {
+			list, _ = f.GetStringSlice(fl.Flag)
+		}
 		if len(list) == 0 {
 			return nil, true, fmt.Errorf("--%s: give at least one value", fl.Flag)
 		}
@@ -901,6 +910,15 @@ func format(v any, how string) string {
 	case "count":
 		if l, ok := v.([]any); ok {
 			return strconv.Itoa(len(l))
+		}
+	case "tags":
+		if m, ok := v.(map[string]any); ok {
+			parts := make([]string, 0, len(m))
+			for k, e := range m {
+				parts = append(parts, k+"="+format(e, ""))
+			}
+			slices.Sort(parts)
+			return strings.Join(parts, ", ")
 		}
 	}
 	switch t := v.(type) {

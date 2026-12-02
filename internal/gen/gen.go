@@ -93,6 +93,8 @@ type FlagOverlay struct {
 	Name  string `json:"name"`
 	Scale int64  `json:"scale"`
 	Help  string `json:"help"`
+	// Verbatim keeps commas inside a stringList value (cmdspec.Field.Verbatim).
+	Verbatim bool `json:"verbatim"`
 }
 
 // Report counts what the table covers.
@@ -733,6 +735,10 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 			}
 			if f.Scale != 0 && t != "integer" {
 				g.fail("%s: scale on %s, which is not an integer", op.OperationID, name)
+			}
+			f.Verbatim = fo.Verbatim
+			if f.Verbatim && t != "stringList" {
+				g.fail("%s: verbatim on %s, which is not a repeatable flag", op.OperationID, name)
 			}
 		}
 		claim(f.Flag, where+" "+name)
