@@ -911,6 +911,15 @@ func format(v any, how string) string {
 		if l, ok := v.([]any); ok {
 			return strconv.Itoa(len(l))
 		}
+	case "tags":
+		if m, ok := v.(map[string]any); ok {
+			parts := make([]string, 0, len(m))
+			for k, e := range m {
+				parts = append(parts, k+"="+format(e, ""))
+			}
+			slices.Sort(parts)
+			return strings.Join(parts, ", ")
+		}
 	}
 	switch t := v.(type) {
 	case string:

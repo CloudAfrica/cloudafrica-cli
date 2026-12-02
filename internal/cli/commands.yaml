@@ -965,6 +965,7 @@ columns:
       - {header: DATACENTER, path: datacenter}
       - {header: PRIVATE IP, path: privateIp}
       - {header: PUBLIC IP, path: publicIp}
+      - {header: TAGS, path: tags, format: tags}
   PublicOperationDto:
     columns:
       - {header: ID, path: id}

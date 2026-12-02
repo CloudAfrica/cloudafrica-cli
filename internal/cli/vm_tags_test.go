@@ -42,3 +42,14 @@ func TestVMTagsSetSendsTheMap(t *testing.T) {
 		}
 	}
 }
+
+// The VM table shows its tags as sorted key=value pairs, so tags set prints what it set.
+func TestVMTableShowsTags(t *testing.T) {
+	h := signedIn(t)
+	canned(h, map[string]fakeapi.Canned{"PUT /v1/vms/vm-1/tags": {Status: 200, Body: `{"id":"vm-1","name":"web-01","status":"running","tags":{"team":"web","env":"prod","note":"a,b"}}`}})
+	head, rows := table(h, "vm", "tags", "set", "vm-1", "--data", `{"tags":{}}`)
+	if head != "ID NAME STATUS VCPU RAM MIB DATACENTER PRIVATE IP PUBLIC IP TAGS" ||
+		rows != "[[vm-1 web-01 running env=prod, note=a,b, team=web]]" {
+		t.Errorf("tags set %q %s", head, rows)
+	}
+}
