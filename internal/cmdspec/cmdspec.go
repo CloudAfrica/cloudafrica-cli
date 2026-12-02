@@ -88,6 +88,9 @@ type Field struct {
 	// Scale multiplies an integer flag before it is sent (GiB → MiB is 1024).
 	Scale int64
 	Help  string
+	// Verbatim keeps each value of a stringList flag whole: a comma is part of the value, so only a
+	// repeated flag gives a second one.
+	Verbatim bool
 }
 
 // Resource is how a name is resolved to an id.

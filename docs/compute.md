@@ -38,6 +38,20 @@ ca vms create --name web-01 --datacenter <datacenter-slug> --image <image-id> --
   --vcpu 2 --ram-gib 4 --boot-disk-gib 40 --ssh-key laptop --accept-terms
 ```
 
+### Tags
+
+`ca vms tags set` replaces a VM's whole tag map with the one in `--data`. A tag you leave out is removed, and
+`{"tags":{}}` clears them all. `ca vms list --tag env` keeps the VMs that have the tag `env`, and
+`--tag env=prod` keeps the VMs whose `env` is `prod`. Repeat `--tag` to require several tags. A comma is part
+of the value, so `--tag note=a,b` is one filter.
+
+```sh
+ca vms tags set web-01 --data '{"tags":{"env":"prod","team":"web"}}'
+ca vms list --tag env=prod --tag team=web
+```
+
+`ca vms create` does not set tags yet. Tag the VM with `ca vms tags set` once it is built.
+
 ## Disks, network and access
 
 These commands take `--vm` to name the VM.

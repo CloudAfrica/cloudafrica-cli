@@ -434,6 +434,12 @@ func TestGenerateRefuses(t *testing.T) {
 			},
 			want: "createWidget: scale on name, which is not an integer",
 		},
+		"verbatim on a string": {
+			overlay: func(o string) string {
+				return strings.Replace(o, "ramMib: {name: ram-gib, scale: 1024}", "ramMib: {name: ram-gib, scale: 1024}\n      name: {verbatim: true}", 1)
+			},
+			want: "createWidget: verbatim on name, which is not a repeatable flag",
+		},
 		"flag override for a missing field": {
 			overlay: func(o string) string { return strings.Replace(o, "ramMib:", "ramGib:", 1) },
 			want:    "createWidget: commands.yaml flags: ramGib is not a scalar query or body field",
