@@ -72,6 +72,29 @@ func TestBucketListGetAndNameResolution(t *testing.T) {
 	contains(t, h.stdout.String(), `"objectCount": 42`)
 }
 
+// A rename resolves the bucket's name to its id and sends the display name alone.
+// An empty value is sent, because it clears the display name; leaving the flag out
+// writes nothing.
+func TestBucketRenameSendsDisplayName(t *testing.T) {
+	h := s3Harness(t)
+	canned(h, map[string]fakeapi.Canned{
+		"GET /v1/buckets":       {Body: bucketList},
+		"PATCH /v1/buckets/b-1": {Body: `{"id":"b-1","name":"logs-7f3a","displayName":"backups","status":"active"}`},
+	})
+	if code := h.run("bucket", "rename", "logs-7f3a"); code != ExitUsage || len(h.fake.Writes) != 0 {
+		t.Errorf("without --display-name: exit %d, writes %d", code, len(h.fake.Writes))
+	}
+	for i, name := range []string{"backups", ""} {
+		h.mustRun("bucket", "rename", "logs-7f3a", "--display-name", name)
+		if len(h.fake.WriteURLs) != i+1 || h.fake.WriteURLs[i] != "PATCH /v1/buckets/b-1" {
+			t.Fatalf("--display-name %q: writes %v", name, h.fake.WriteURLs)
+		}
+		if b := h.fake.Bodies[i]; b["displayName"] != name || len(b) != 1 {
+			t.Errorf("--display-name %q: body %v", name, b)
+		}
+	}
+}
+
 // A bucket delete sends the confirmation name the API compares exactly, and
 // refuses to write when the flag is missing, even with --yes.
 func TestBucketDeleteSendsConfirmationName(t *testing.T) {

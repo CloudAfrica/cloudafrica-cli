@@ -405,6 +405,15 @@ operations:
       Orders a bucket. The platform names it, and it shows in `ca buckets list` once it exists. A bucket
       past the account's bucket limit is refused, with the reason. Needs write:s3.
     example: ca buckets create --display-name backups
+  renameBucket:
+    apiText: "e85ddcdc8446"
+    long: >-
+      Changes the bucket's display name. The bucket's name stays the same, and so does everything that
+      refers to it. --display-name "" clears the display name. Needs write:s3. Needs read:s3 as well: the
+      bucket is found through your bucket list, even by id.
+    path: buckets rename
+    positional: id
+    example: ca buckets rename logs-7f3a --display-name backups
   deleteBucket:
     apiText: "276b6a26e149"
     long: >-
