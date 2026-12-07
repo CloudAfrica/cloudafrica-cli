@@ -42,6 +42,7 @@ criteriaReceipts: every round-1 reviewer `review:general=28 of 28`, `review:code
 | CA-5717 | 2 (fix-gate) | 6cc7eb8 | clean | 0 / 0, 1 false positive | reconcile-critic 1/0 | legacy |
 | CA-5586 VM tags | 1 | 6478b9b | gating | 1 / 0 (original-diff) | silent-failure 0/0, code-quality 0/0, comments 0/0, tests 0/0, senior-generalist 1/1 | legacy |
 | CA-5586 | 2 (fix-gate) | 9186a3d | clean | 0 / 0 | reconcile-critic 0/0 | legacy |
+| CA-5821 buckets rename | 1 | a41acd4 | clean | 0 / 0 | silent-failure 0/0, code-quality 0/0, comments 0/0, tests 0/0, senior-generalist 0/0 | ship-pr |
 - A replace path (`login --with-token` over a sign-in, `--save-profile --force`) discarded the old sign-in's grant without revoking it, and its revoke-failure arm had no test. For each path that overwrites a stored credential, ask what happens to the old one and test the failure of that step.
 - A new hint function was tested on its main arm only. Test every refusal arm it can return.
 - A guard checked only before the lock (`signInWouldReplaceToken`) can be outrun by a second process. Re-check it under the lock at save time.
