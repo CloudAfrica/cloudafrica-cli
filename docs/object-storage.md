@@ -6,7 +6,7 @@ Some commands, `buckets delete` among them, are [protected actions](auth.md#prot
 
 ## Buckets
 
-`ca buckets list` shows your buckets and `ca buckets get` one of them. `ca buckets create` orders a bucket and `ca buckets delete` deletes it and everything in it.
+`ca buckets list` shows your buckets and `ca buckets get` one of them. `ca buckets create` orders a bucket and `ca buckets delete` deletes it and everything in it. `ca buckets rename` changes a bucket's display name; the bucket's name stays the same.
 
 `ca buckets usage` shows a bucket's storage and traffic over a window. `ca buckets versioning get` shows its versioning state and `ca buckets versioning set` changes it.
 

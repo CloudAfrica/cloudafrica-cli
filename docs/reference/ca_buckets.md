@@ -31,6 +31,7 @@ ca buckets [flags]
 * [ca buckets list](ca_buckets_list.md)	 - List object storage buckets in the account
 * [ca buckets objects](ca_buckets_objects.md)	 - List a bucket's objects and get short-lived upload and download URLs
 * [ca buckets protection](ca_buckets_protection.md)	 - A bucket's object lock and default encryption
+* [ca buckets rename](ca_buckets_rename.md)	 - Change a bucket's display name
 * [ca buckets usage](ca_buckets_usage.md)	 - A bucket's storage usage and traffic over a window
 * [ca buckets versioning](ca_buckets_versioning.md)	 - Read and change a bucket's versioning
 
