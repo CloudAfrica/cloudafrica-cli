@@ -12,7 +12,7 @@ import (
 const waits = "\n\n" + cmdspec.WaitLine
 
 // The long help is the overlay's long: where commands.yaml sets one, else the API description minus the
-// API-only sentences, plus the wait line where the command starts an operation (CA-5660 §5).
+// API-only sentences, plus the wait line where the command starts an operation.
 func TestLongHelpKeepsWhatItShould(t *testing.T) {
 	want := map[string]string{
 		"deleteBucket":             "Deletes the bucket and every object in it. It cannot be undone, and the name can never be used again. --confirm-bucket-name must spell the bucket's name exactly as `ca buckets list` shows it. A second delete while one is running is refused. Needs read:s3 as well: the bucket is found through your bucket list, even by id. Needs protected:s3." + waits,

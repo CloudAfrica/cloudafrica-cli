@@ -4,8 +4,6 @@
 
 ## Install
 
-Then run `ca version` to check it worked.
-
 ### macOS and Linux
 
 With Homebrew:
@@ -35,12 +33,18 @@ Without Scoop, run the install script in PowerShell:
 irm https://github.com/CloudAfrica/cloudafrica-cli/releases/latest/download/install.ps1 | iex
 ```
 
+### Check the install
+
+Run `ca version` to check it worked.
+
 ### Install script options
 
-Each install also installs `cloudafrica`, the same binary, for when `ca` is taken on your machine; if
-`ca` in the install directory is another program, `install.sh` and `install.ps1` leave it and install
-only `cloudafrica`. Both take `CA_VERSION` (a tag) and `CA_INSTALL_DIR`; `install.ps1` defaults to
-`%LOCALAPPDATA%\Programs\cloudafrica` and adds the directory to your user `PATH`.
+Both scripts take these settings:
+
+- `CA_VERSION`: the release tag to install.
+- `CA_INSTALL_DIR`: where to install. `install.ps1` defaults to `%LOCALAPPDATA%\Programs\cloudafrica` and adds that directory to your user `PATH`.
+
+Each install also installs `cloudafrica`, the same binary, for when `ca` is taken on your machine. If `ca` in the install directory is another program, the scripts leave it and install only `cloudafrica`.
 
 ### Download a release
 
@@ -120,5 +124,9 @@ In zsh, `source <(ca completion zsh)`; in fish, `ca completion fish | source`; i
   - [Account, team and billing](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/account.md)
   - [Support](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/support.md)
 - [Command reference](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/reference/ca.md): every command and flag, generated from `ca` itself
+
+## Help and contributing
+
+For a bug in `ca`, a documentation problem or a feature request, [open an issue](https://github.com/CloudAfrica/cloudafrica-cli/issues/new/choose). For your account, a VM or a bill, write to support@cloudafrica.net or use https://support.cloudafrica.net. For a security problem, see [SECURITY.md](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/SECURITY.md). To change the code, read [CONTRIBUTING.md](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/CONTRIBUTING.md).
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/LICENSE).
