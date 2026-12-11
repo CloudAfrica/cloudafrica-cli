@@ -3,7 +3,7 @@
 Author misses the PR review caught. Check these before opening a PR.
 
 - **A spec's list is a checklist.** When a spec enumerates what a doc or command must cover, tick
-  each item against the diff; the README for token elevation shipped missing three of §8b's items.
+  each item against the diff; the token-elevation README shipped missing three items its spec listed.
 - **The write of a command's deliverable checks its error.** If stdout carries the result a script
   captures (a secret, a Location), a failed `fmt.Fprint*` must return an error, or the command exits
   0 with nothing captured. Pin it with an `h.failStdout` test per command (missed again on #8).
