@@ -175,3 +175,9 @@ Author misses the PR review caught. Check these before opening a PR.
 - **A client that outlives a request needs a token source that checks expiry per request.** A one-time pre-check let a token expire between requests and be sent anyway (#36, Copilot).
 - **A remedy that names a command lists the scopes it needs.** `service-tokens revoke` needs `read:tokens` and `write:tokens`: five sites said only "revoke it". Write the scopes once (`revokeNeeds`), and grep every site that names the command (#36).
 - **A recovery command that re-runs a login carries the stored non-default endpoint.** Build it with `withEndpoint` and run it as written from the state that printed it (#36; same rule as #29).
+- **A script example's exit codes are checked by running it, not by `bash -n`.** Review found an exit code hidden by a
+  pipe, `< <(...)`, an inline `"$(ca ...)"` and `export X=$(...)`. For each command in an example, ask what the next line does when it fails.
+- **A docs rewrite keeps its guarded pairs and its removed information.** Moving flags from full `ca ...` invocations into prose
+  dropped the validated (command, flag) pairs from 65 to 50. Count them before and after, and diff the removed example lines (a `-q` caveat, `--enabled=false`).
+- **Test the replacement claim, not the old wording.** "Three flags" became "one example per section", false again, because the sweep grepped the old text.
+- **A changed default is grepped by its value.** Dropping the `:tokens` scopes from the default sign-in left docs, hints and a comment that assumed the old default.
