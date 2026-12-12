@@ -17,6 +17,7 @@ account, that is all: the sign-in is for that account. These flags change it:
 - `--device` always uses a code. It cannot carry `protected:tokens`.
 - `--scope` also requests a scope that login does not ask for by default, such as `write:billing`.
 - `--profile` signs in under another profile.
+- `--only-scope` signs in with exactly the scopes you name and no others, in a profile of its own: [A sign-in limited to named scopes](#a-sign-in-limited-to-named-scopes).
 
 `ca auth status` shows the selected profile's sign-in or API token, `ca auth list` lists your profiles, and `ca auth logout` revokes the selected profile's session and deletes the profile. A profile that holds an API token is deleted but not revoked: [Putting a token on a server](automation.md#putting-a-token-on-a-server).
 
@@ -30,6 +31,35 @@ with `--scope`. `protected:tokens` needs `--no-device`: a device sign-in cannot 
 
 Scopes added with `--scope` are kept, and requested again by every later `ca auth login` on that
 profile. A command that needs a scope the sign-in lacks says which, and how to add it.
+
+### A sign-in limited to named scopes
+
+`ca auth login --profile memory --only-scope read:ai-platform --only-scope write:ai-platform` asks for
+those scopes and nothing else: not the defaults, and no `protected:` scope. Use it for a credential
+that a tool holds and that should reach one area only.
+
+- The limit is kept. Every later `ca auth login` on that profile asks for the same scopes, and a
+  command that needs another scope fails with the missing scope named instead of offering to sign in
+  again for it.
+- `--only-scope` again on that profile replaces the set. `--scope` on it is refused.
+- `--only-scope` on a profile that is already a full sign-in is refused: it would narrow the profile
+  you use every day. Pick a new `--profile` name.
+- `ca auth status` shows the limit.
+
+### Printing the header for another tool
+
+`ca auth header` prints `{"Authorization":"Bearer <token>"}` and nothing else on stdout, for a tool
+that runs a command to get its request headers, such as Claude Code's `headersHelper`:
+
+```sh
+ca auth header --profile memory
+```
+
+It refreshes a token that is about to expire, as every command does. It never prompts and never opens
+a browser. When the session has ended it prints nothing on stdout, names `ca auth login --profile
+memory` on stderr and exits 4. With `CLOUDAFRICA_TOKEN` set it prints that token, and a profile that
+holds an API token prints the stored one until it expires. The header is a bearer credential: keep it
+out of logs and files.
 
 ### Several accounts
 

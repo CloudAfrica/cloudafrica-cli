@@ -24,13 +24,14 @@ ca auth login [flags]
 ### Options
 
 ```
-      --account string      sign in to this account id (default: the account this profile is already signed in to)
-      --device              sign in with a code, using a browser on any machine
-      --force               with --with-token, replace a profile that already exists
-  -h, --help                help for login
-      --no-device           sign in through a browser on this machine
-      --scope stringArray   also request this scope, e.g. protected:billing (repeatable; kept for every later sign-in of this profile)
-      --with-token          read an API token from stdin and store it as the profile
+      --account string           sign in to this account id (default: the account this profile is already signed in to)
+      --device                   sign in with a code, using a browser on any machine
+      --force                    with --with-token, replace a profile that already exists
+  -h, --help                     help for login
+      --no-device                sign in through a browser on this machine
+      --only-scope stringArray   request only this scope, in a profile of its own, e.g. read:ai-platform (repeatable; every later sign-in of this profile asks for exactly these)
+      --scope stringArray        also request this scope, e.g. protected:billing (repeatable; kept for every later sign-in of this profile)
+      --with-token               read an API token from stdin and store it as the profile
 ```
 
 ### Options inherited from parent commands

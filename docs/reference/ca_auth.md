@@ -24,6 +24,7 @@ ca auth [flags]
 
 * [ca](ca.md)	 - The CloudAfrica command-line interface
 * [ca auth elevate](ca_auth_elevate.md)	 - Allow protected actions (such as vms delete) for this sign-in or API token
+* [ca auth header](ca_auth_header.md)	 - Print an Authorization header, for a tool that fetches one from a command
 * [ca auth list](ca_auth_list.md)	 - List profiles
 * [ca auth login](ca_auth_login.md)	 - Sign in through the browser
 * [ca auth logout](ca_auth_logout.md)	 - Delete the selected profile and revoke its sign-in (a stored API token is deleted but stays valid)

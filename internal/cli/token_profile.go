@@ -262,7 +262,7 @@ func (a *App) tokenProfileSession(name string, p *profile.Profile) (*session, er
 	if err != nil {
 		return nil, err
 	}
-	return &session{name: name, endpoint: p.Endpoint, tokenProfile: true, scope: p.Scope, client: c}, nil
+	return &session{name: name, endpoint: p.Endpoint, tokenProfile: true, scope: p.Scope, tokens: src, client: c}, nil
 }
 
 // tokenProfileSource supplies the token of profile name on every request, and refuses it once it has

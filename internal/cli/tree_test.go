@@ -97,7 +97,7 @@ var moved = map[string]struct {
 }
 
 // addedFlags lists the flags a v0.9.0 command has gained since.
-var addedFlags = map[string][]string{"auth login": {"device", "force", "no-device", "with-token"}, "vm list": {"tag"}}
+var addedFlags = map[string][]string{"auth login": {"device", "force", "no-device", "only-scope", "with-token"}, "vm list": {"tag"}}
 
 // Every v0.9.0 command still runs under its old name, runs the same operation and takes the same
 // argument and flags; a moved one does so at its new path, and nothing else moved.

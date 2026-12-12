@@ -80,6 +80,10 @@ type session struct {
 	// tokenProfile is set when the credential is the API token a profile stores: it is never refreshed,
 	// signed in again or paired, so an expired, revoked or under-scoped token needs a new one.
 	tokenProfile bool
+	// limited is set when the profile was signed in with --only-scope: signing in again cannot add a scope.
+	limited bool
+	// tokens yields the credential's current token, refreshing a sign-in's when it is about to expire.
+	tokens cloudafrica.TokenSource
 	// elevation is CLOUDAFRICA_ELEVATION for CLOUDAFRICA_TOKEN, else "".
 	elevation string
 	scope     string // the profile's granted scopes, space-separated; "" when unknown
@@ -138,7 +142,7 @@ func (a *App) session() (*session, error) {
 		if err := auth.RequireTLS(ep); err != nil {
 			return nil, usageErr(err)
 		}
-		s = &session{endpoint: ep, envToken: true, elevation: elevation}
+		s = &session{endpoint: ep, envToken: true, elevation: elevation, tokens: cloudafrica.StaticToken(tok)}
 		c, err := a.newClient(ep, cloudafrica.StaticToken(tok), elevation)
 		if err != nil {
 			return nil, err
@@ -169,7 +173,8 @@ func (a *App) session() (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &session{name: name, endpoint: p.Endpoint, scope: p.Scope, source: src, client: c}, nil
+	return &session{name: name, endpoint: p.Endpoint, scope: p.Scope, source: src, tokens: src, client: c,
+		limited: len(p.OnlyScopes) > 0}, nil
 }
 
 func sameOrigin(a, b string) bool {
@@ -216,7 +221,7 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 		return err
 	}
 	err = fn(s)
-	if s.envToken || s.tokenProfile || !a.TTY {
+	if s.envToken || s.tokenProfile || s.limited || !a.TTY {
 		return err
 	}
 	signedIn := false
@@ -235,7 +240,7 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 		if !a.confirm("Sign in again now (`ca auth login`)?") {
 			return err
 		}
-		used, lerr := a.login(ctx, s.name, "", loginFlowFor(s, refusedScope(err)), refusedScope(err))
+		used, lerr := a.login(ctx, s.name, "", loginFlowFor(s, refusedScope(err)), nil, refusedScope(err))
 		if lerr != nil {
 			return lerr
 		}
