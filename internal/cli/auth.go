@@ -267,14 +267,19 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	}
 	if used == flowDevice && slices.Contains(scopes, protectedTokensScope) {
 		asked := slices.ContainsFunc(extra, func(sc string) bool { return strings.TrimSpace(sc) == protectedTokensScope })
-		flag := "--scope"
+		remedy := " --scope " + protectedTokensScope
 		if slices.Contains(onlyScopes, protectedTokensScope) {
-			asked, flag = true, "--only-scope"
+			asked, remedy = true, ""
+			if len(only) > 0 {
+				for _, sc := range onlyScopes {
+					remedy += " --only-scope " + sc
+				}
+			}
 		}
 		if asked {
 			return used, fmt.Errorf("%s cannot be requested with a device sign-in, because a code typed on another "+
 				"machine is how a phished approval looks; use `%s` on a machine with a browser", protectedTokensScope,
-				profileCmd(a.exe()+" auth login --no-device "+flag+" "+protectedTokensScope, name))
+				profileCmd(a.exe()+" auth login --no-device"+remedy, name))
 		}
 		// Only a stored choice from an earlier browser sign-in asks for it: leave it out here.
 		fmt.Fprintf(a.Stderr, "Note: a device sign-in cannot hold %s, so this one leaves it out. "+

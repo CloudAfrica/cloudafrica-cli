@@ -137,6 +137,10 @@ func TestOnlyScopeRefusals(t *testing.T) {
 		!strings.Contains(h.stderr.String(), "--no-device --only-scope protected:tokens") {
 		t.Errorf("device sign-in with protected:tokens: exit %d, stderr %s", code, h.stderr)
 	}
+	if code := h.run("auth", "login", "--profile", "m", "--device", "--only-scope", "read:compute", "--only-scope", "protected:tokens"); code == 0 ||
+		!strings.Contains(h.stderr.String(), "--no-device --only-scope read:compute --only-scope protected:tokens") {
+		t.Errorf("the remedy drops a scope of the set: exit %d, stderr %s", code, h.stderr)
+	}
 	if len(h.fake.Authorizations) != 0 {
 		t.Errorf("a refused sign-in reached the authorize endpoint %d times", len(h.fake.Authorizations))
 	}
@@ -228,5 +232,34 @@ func TestLimitedCannotFix(t *testing.T) {
 	}
 	if !ltd.limitedCannotFix(notPaired) || (&session{onlyScopes: []string{"protected:compute"}}).limitedCannotFix(notPaired) {
 		t.Error("not-paired is fixable only when the set holds a protected: scope")
+	}
+}
+
+func TestLimitedProfileWithProtectedScopeKeepsTheGenericHint(t *testing.T) {
+	h := newHarness(t)
+	h.mustRun("auth", "login", "--profile", "m", "--only-scope", "write:compute", "--only-scope", "read:compute",
+		"--only-scope", "protected:compute")
+	for _, tty := range []bool{false, true} {
+		h.tty, h.stdin = tty, "n\n"
+		h.run("--profile", "m", "vm", "delete", "vm-1", "--yes")
+		if strings.Contains(h.stderr.String(), "signing in again cannot add a scope") {
+			t.Errorf("tty=%v: the set holds protected:compute, so signing in again is the remedy: %s", tty, h.stderr)
+		}
+	}
+}
+
+func TestDeviceSignInOfAStoredLimitedSetNamesPlainNoDevice(t *testing.T) {
+	h := newHarness(t)
+	h.mustRun("auth", "login", "--profile", "m", "--only-scope", "read:compute")
+	pm, _ := h.store.Load("m")
+	pm.OnlyScopes = []string{"read:compute", "protected:tokens"}
+	if err := h.store.Save("m", pm); err != nil {
+		t.Fatal(err)
+	}
+	// A stored set needs no --only-scope again: plain --no-device reuses it.
+	if code := h.run("auth", "login", "--profile", "m", "--device"); code == 0 ||
+		!strings.Contains(h.stderr.String(), "`ca auth login --no-device --profile m`") ||
+		strings.Contains(h.stderr.String(), "--only-scope") {
+		t.Errorf("stored set, device: exit %d, stderr %s", code, h.stderr)
 	}
 }

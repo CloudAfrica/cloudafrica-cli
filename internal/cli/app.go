@@ -258,14 +258,16 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 // limitedCannotFix is whether err is a refusal that signing in again cannot clear, because s is limited to
 // scopes that do not include what it asks for: a refused scope outside the set, or a pairing refusal when
 // the set holds no protected: scope.
-func (s *session) limitedCannotFix(err error) bool {
-	if len(s.onlyScopes) == 0 {
+func (s *session) limitedCannotFix(err error) bool { return limitedCannotFix(s.onlyScopes, err) }
+
+func limitedCannotFix(onlyScopes []string, err error) bool {
+	if len(onlyScopes) == 0 {
 		return false
 	}
 	if sc := refusedScope(err); sc != "" {
-		return !slices.Contains(s.onlyScopes, sc)
+		return !slices.Contains(onlyScopes, sc)
 	}
-	return !slices.ContainsFunc(s.onlyScopes, func(sc string) bool { return strings.HasPrefix(sc, "protected:") })
+	return !slices.ContainsFunc(onlyScopes, func(sc string) bool { return strings.HasPrefix(sc, "protected:") })
 }
 
 // loginFlowFor is the sign-in flow that keeps protected:tokens: the browser one, when the refused scope
@@ -372,7 +374,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	h := hint(err, envToken, envToken && strings.TrimSpace(a.Getenv(elevationEnv)) != "")
 	if name := a.tokenProfileName(); name != "" {
 		h = a.tokenProfileHint(err, name)
-	} else if name, only := a.limitedProfile(); name != "" && refusesScope(err) {
+	} else if name, only := a.limitedProfile(); name != "" && refusesScope(err) && limitedCannotFix(only, err) {
 		h = limitedHint(err, name, only, h)
 	}
 	if h != "" {
