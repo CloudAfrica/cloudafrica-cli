@@ -28,7 +28,10 @@ type Profile struct {
 	Scope       string `json:"scope,omitempty"`
 	// ExtraScopes were added with `ca auth login --scope`; every later
 	// sign-in of this profile requests them again.
-	ExtraScopes  []string  `json:"extraScopes,omitempty"`
+	ExtraScopes []string `json:"extraScopes,omitempty"`
+	// OnlyScopes, when set, is the whole scope set of this profile: it was signed in with
+	// `ca auth login --only-scope`, and every later sign-in asks for exactly these.
+	OnlyScopes   []string  `json:"onlyScopes,omitempty"`
 	AccessToken  string    `json:"accessToken"`
 	Expiry       time.Time `json:"expiry"`
 	RefreshToken string    `json:"refreshToken,omitempty"`

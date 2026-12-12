@@ -80,6 +80,10 @@ type session struct {
 	// tokenProfile is set when the credential is the API token a profile stores: it is never refreshed,
 	// signed in again or paired, so an expired, revoked or under-scoped token needs a new one.
 	tokenProfile bool
+	// onlyScopes is the whole scope set of a profile signed in with --only-scope: signing in again cannot add a scope.
+	onlyScopes []string
+	// tokens yields the credential's current token, refreshing a sign-in's when it is about to expire.
+	tokens cloudafrica.TokenSource
 	// elevation is CLOUDAFRICA_ELEVATION for CLOUDAFRICA_TOKEN, else "".
 	elevation string
 	scope     string // the profile's granted scopes, space-separated; "" when unknown
@@ -138,7 +142,7 @@ func (a *App) session() (*session, error) {
 		if err := auth.RequireTLS(ep); err != nil {
 			return nil, usageErr(err)
 		}
-		s = &session{endpoint: ep, envToken: true, elevation: elevation}
+		s = &session{endpoint: ep, envToken: true, elevation: elevation, tokens: cloudafrica.StaticToken(tok)}
 		c, err := a.newClient(ep, cloudafrica.StaticToken(tok), elevation)
 		if err != nil {
 			return nil, err
@@ -169,7 +173,8 @@ func (a *App) session() (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &session{name: name, endpoint: p.Endpoint, scope: p.Scope, source: src, client: c}, nil
+	return &session{name: name, endpoint: p.Endpoint, scope: p.Scope, source: src, tokens: src, client: c,
+		onlyScopes: p.OnlyScopes}, nil
 }
 
 func sameOrigin(a, b string) bool {
@@ -222,7 +227,7 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 	signedIn := false
 	for {
 		slug, ok := stepUpSlug(err)
-		if !ok || signedIn || !loginGrants(refusedScope(err)) {
+		if !ok || signedIn || !loginGrants(refusedScope(err)) || s.limitedCannotFix(err) {
 			return err
 		}
 		fmt.Fprintf(a.Stderr, "%v\n", err)
@@ -235,7 +240,7 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 		if !a.confirm("Sign in again now (`ca auth login`)?") {
 			return err
 		}
-		used, lerr := a.login(ctx, s.name, "", loginFlowFor(s, refusedScope(err)), refusedScope(err))
+		used, lerr := a.login(ctx, s.name, "", loginFlowFor(s, refusedScope(err)), nil, refusedScope(err))
 		if lerr != nil {
 			return lerr
 		}
@@ -248,6 +253,21 @@ func (a *App) withSession(ctx context.Context, fn func(s *session) error) error 
 			err = a.awaitPairing(ctx, s, err, fn)
 		}
 	}
+}
+
+// limitedCannotFix is whether err is a refusal that signing in again cannot clear, because s is limited to
+// scopes that do not include what it asks for: a refused scope outside the set, or a pairing refusal when
+// the set holds no protected: scope.
+func (s *session) limitedCannotFix(err error) bool { return limitedCannotFix(s.onlyScopes, err) }
+
+func limitedCannotFix(onlyScopes []string, err error) bool {
+	if len(onlyScopes) == 0 {
+		return false
+	}
+	if sc := refusedScope(err); sc != "" {
+		return !slices.Contains(onlyScopes, sc)
+	}
+	return !slices.ContainsFunc(onlyScopes, func(sc string) bool { return strings.HasPrefix(sc, "protected:") })
 }
 
 // loginFlowFor is the sign-in flow that keeps protected:tokens: the browser one, when the refused scope
@@ -354,6 +374,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	h := hint(err, envToken, envToken && strings.TrimSpace(a.Getenv(elevationEnv)) != "")
 	if name := a.tokenProfileName(); name != "" {
 		h = a.tokenProfileHint(err, name)
+	} else if name, only := a.limitedProfile(); name != "" && refusesScope(err) && limitedCannotFix(only, err) {
+		h = limitedHint(err, name, only, h)
 	}
 	if h != "" {
 		fmt.Fprintln(a.Stderr, h)

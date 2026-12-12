@@ -47,7 +47,7 @@ const (
 
 func (a *App) authCmd() *cobra.Command {
 	cmd := group("auth", "Sign in, sign out and list profiles")
-	var extra []string
+	var extra, only []string
 	var accountID string
 	var device, noDevice, withToken, force bool
 	login := &cobra.Command{
@@ -78,7 +78,7 @@ func (a *App) authCmd() *cobra.Command {
 				return usageErr(errors.New("--force is for --with-token"))
 			}
 			if withToken {
-				for _, f := range []string{"device", "no-device", "scope", "account"} {
+				for _, f := range []string{"device", "no-device", "scope", "only-scope", "account"} {
 					if cmd.Flags().Changed(f) {
 						return usageErr(fmt.Errorf("--with-token cannot be used with --%s", f))
 					}
@@ -102,12 +102,17 @@ func (a *App) authCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = a.login(cmd.Context(), name, accountID, flow, extra...)
+			if len(only) > 0 && len(extra) > 0 {
+				return usageErr(errors.New("--only-scope and --scope cannot be used together"))
+			}
+			_, err = a.login(cmd.Context(), name, accountID, flow, only, extra...)
 			return err
 		},
 	}
 	login.Flags().StringArrayVar(&extra, "scope", nil, "also request this scope, e.g. protected:billing "+
 		"(repeatable; kept for every later sign-in of this profile)")
+	login.Flags().StringArrayVar(&only, "only-scope", nil, "request only this scope, in a profile of its own, e.g. "+
+		"read:ai-platform (repeatable; every later sign-in of this profile asks for exactly these)")
 	login.Flags().StringVar(&accountID, "account", "", "sign in to this account id (default: the account this "+
 		"profile is already signed in to)")
 	login.Flags().BoolVar(&device, "device", false, "sign in with a code, using a browser on any machine")
@@ -164,7 +169,21 @@ func (a *App) authCmd() *cobra.Command {
 		Args:  noArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return a.logout(cmd.Context()) },
 	}
-	cmd.AddCommand(login, elevate, status, list, logout)
+	header := &cobra.Command{
+		Use:   "header",
+		Short: "Print an Authorization header, for a tool that fetches one from a command",
+		Example: "  ca auth header --profile memory\n" +
+			"  {\"Authorization\":\"Bearer eyJ...\"}",
+		Long: "Print the selected profile's Authorization header as a JSON object on stdout, for a tool that runs " +
+			"a command to get its request headers (such as Claude Code's headersHelper). An access token that " +
+			"is about to expire is refreshed first. It never prompts and never opens a browser. When the " +
+			"session has ended, it prints nothing on stdout, names `ca auth login` on stderr and exits 4. " +
+			"CLOUDAFRICA_TOKEN, when set, is printed instead of a profile, as for every other command.\n\n" +
+			"The header is a bearer credential: keep it out of logs and files.",
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return a.authHeader(cmd.Context()) },
+	}
+	cmd.AddCommand(login, elevate, status, list, logout, header)
 	return cmd
 }
 
@@ -174,7 +193,7 @@ func (a *App) authCmd() *cobra.Command {
 // makes a new one, and the old would otherwise stay live in Connected apps.
 // A corrupt profile file is replaced, since login is how it gets repaired.
 // It returns the flow the sign-in used.
-func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow, extra ...string) (used loginFlow, err error) {
+func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow, only []string, extra ...string) (used loginFlow, err error) {
 	old, err := a.loadForReplace(name)
 	if err != nil {
 		return used, err
@@ -200,8 +219,16 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 	if err != nil {
 		return used, err
 	}
+	onlyScopes, err := limitedScopes(name, old, only)
+	if err != nil {
+		return used, err
+	}
+	if len(onlyScopes) > 0 && len(extra) > 0 {
+		return used, usageErr(fmt.Errorf("profile %q is limited to %s: --scope cannot add to it; sign in again with "+
+			"--only-scope to change the set", name, strings.Join(onlyScopes, ", ")))
+	}
 	var extras []string
-	if old != nil {
+	if old != nil && len(onlyScopes) == 0 {
 		extras = append(extras, old.ExtraScopes...)
 	}
 	for _, sc := range extra {
@@ -217,6 +244,9 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		}
 	}
 	scopes := append(slices.Clone(defaultScopes), extras...)
+	if len(onlyScopes) > 0 {
+		scopes = slices.Clone(onlyScopes)
+	}
 	accountID = shortAccountID(strings.TrimSpace(accountID))
 	reused := false
 	if accountID == "" && old != nil && sameOrigin(old.Endpoint, endpoint) && old.AccountID != "" {
@@ -236,10 +266,20 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		signIn, used = auth.DeviceLogin, flowDevice
 	}
 	if used == flowDevice && slices.Contains(scopes, protectedTokensScope) {
-		if slices.ContainsFunc(extra, func(sc string) bool { return strings.TrimSpace(sc) == protectedTokensScope }) {
+		asked := slices.ContainsFunc(extra, func(sc string) bool { return strings.TrimSpace(sc) == protectedTokensScope })
+		remedy := " --scope " + protectedTokensScope
+		if slices.Contains(onlyScopes, protectedTokensScope) {
+			asked, remedy = true, ""
+			if len(only) > 0 {
+				for _, sc := range onlyScopes {
+					remedy += " --only-scope " + sc
+				}
+			}
+		}
+		if asked {
 			return used, fmt.Errorf("%s cannot be requested with a device sign-in, because a code typed on another "+
 				"machine is how a phished approval looks; use `%s` on a machine with a browser", protectedTokensScope,
-				profileCmd(a.exe()+" auth login --no-device --scope "+protectedTokensScope, name))
+				profileCmd(a.exe()+" auth login --no-device"+remedy, name))
 		}
 		// Only a stored choice from an earlier browser sign-in asks for it: leave it out here.
 		fmt.Fprintf(a.Stderr, "Note: a device sign-in cannot hold %s, so this one leaves it out. "+
@@ -271,6 +311,7 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		Endpoint:     endpoint,
 		Scope:        tok.Scope,
 		ExtraScopes:  extras,
+		OnlyScopes:   onlyScopes,
 		AccessToken:  tok.AccessToken,
 		Expiry:       tok.Expiry(time.Now()),
 		RefreshToken: tok.RefreshToken,
@@ -346,6 +387,64 @@ func (a *App) withEndpoint(cmd, endpoint string) string {
 		return "CLOUDAFRICA_ENDPOINT=" + endpoint + " " + cmd
 	}
 	return cmd
+}
+
+// limitedScopes is the scope set a sign-in of old is limited to: the scopes named by --only-scope, else the
+// set old already has, else nil. --only-scope never narrows a full sign-in, so a developer's everyday
+// profile cannot be limited by a missing --profile.
+func limitedScopes(name string, old *profile.Profile, only []string) ([]string, error) {
+	var out []string
+	for _, sc := range only {
+		sc = strings.TrimSpace(sc)
+		switch {
+		case sc == "":
+			continue
+		case !strings.Contains(sc, ":"):
+			return nil, usageErr(fmt.Errorf("--only-scope %q is not a scope: use the form read:ai-platform", sc))
+		case !slices.Contains(out, sc):
+			out = append(out, sc)
+		}
+	}
+	if len(out) == 0 {
+		if len(only) > 0 {
+			return nil, usageErr(errors.New("--only-scope names no scope"))
+		}
+		if old != nil {
+			return slices.Clone(old.OnlyScopes), nil
+		}
+		return nil, nil
+	}
+	if old != nil && len(old.OnlyScopes) == 0 {
+		return nil, usageErr(fmt.Errorf("profile %q is a full sign-in: --only-scope would narrow it. Sign in under "+
+			"its own profile with `ca auth login --profile <name> --only-scope %s`, or run `%s` first",
+			name, out[0], profileCmd("ca auth logout", name)))
+	}
+	return out, nil
+}
+
+// authHeader prints the selected credential's Authorization header as JSON. It
+// only reads the credential: a session that cannot produce a token is an error
+// naming `ca auth login`, never a prompt.
+func (a *App) authHeader(ctx context.Context) error {
+	s, err := a.session()
+	if err != nil {
+		return err
+	}
+	tok, err := s.tokens.Token(ctx)
+	if err != nil {
+		return err
+	}
+	if tok == "" {
+		return errors.New("the credential holds no token")
+	}
+	b, err := json.Marshal(map[string]string{"Authorization": "Bearer " + tok})
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(a.Stdout, string(b)); err != nil {
+		return fmt.Errorf("writing the header to stdout: %w", err)
+	}
+	return nil
 }
 
 // profileCmd is cmd with --profile name, unless name is the default profile.
@@ -477,8 +576,13 @@ func (a *App) elevateSignIn(ctx context.Context, s *session) error {
 	if s.scope != "" && !slices.ContainsFunc(strings.Fields(s.scope), func(sc string) bool {
 		return strings.HasPrefix(sc, "protected:")
 	}) {
-		return &hintedError{err: errNoProtectedScope,
-			hint: "Run `ca auth login` and tick the protected: scopes on the consent page."}
+		h := "Run `ca auth login` and tick the protected: scopes on the consent page."
+		if len(s.onlyScopes) > 0 {
+			h = "Profile " + s.name + " is limited to " + strings.Join(s.onlyScopes, " ") + ", so it cannot be paired. " +
+				"Use another profile, or add a protected: scope with `" +
+				profileCmd("ca auth login --only-scope <scope> ...", s.name) + "`, naming every scope it needs."
+		}
+		return &hintedError{err: errNoProtectedScope, hint: h}
 	}
 	label := elevateLabel
 	probe := func(s *session) error {
@@ -505,7 +609,7 @@ func (a *App) elevateSignIn(ctx context.Context, s *session) error {
 	case !errors.Is(perr, errStillNotPaired):
 		return perr
 	}
-	used, err := a.login(ctx, s.name, "", loginFlowFor(s, ""))
+	used, err := a.login(ctx, s.name, "", loginFlowFor(s, ""), nil)
 	if err != nil {
 		return err
 	}
@@ -635,11 +739,17 @@ func (a *App) authStatus() error {
 		"scope": p.Scope, "accessTokenExpiry": p.Expiry.UTC().Format(time.RFC3339),
 		"refreshToken": p.RefreshToken != "",
 	}
+	if len(p.OnlyScopes) > 0 {
+		v["onlyScopes"] = p.OnlyScopes
+	}
 	rows := [][]string{
 		{"Profile", name},
 		{"Account", fmt.Sprintf("%s (%s)", orUnknown(p.AccountName), p.AccountID)},
 		{"Scopes", p.Scope},
 		{"Access token expires", p.Expiry.Local().Format(time.RFC3339)},
+	}
+	if len(p.OnlyScopes) > 0 {
+		rows = append(rows, []string{"Limited to", strings.Join(p.OnlyScopes, " ") + " (every sign-in asks for only these)"})
 	}
 	if p.Endpoint != DefaultEndpoint {
 		rows = append(rows, []string{"Endpoint", p.Endpoint})
