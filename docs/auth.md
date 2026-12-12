@@ -35,11 +35,11 @@ profile. A command that needs a scope the sign-in lacks says which, and how to a
 ### A sign-in limited to named scopes
 
 `ca auth login --profile memory --only-scope read:ai-platform --only-scope write:ai-platform` asks for
-those scopes and nothing else: not the defaults, and no `protected:` scope. Use it for a credential
+those scopes and nothing else: not the defaults, and no `protected:` scope unless you name one. Use it for a credential
 that a tool holds and that should reach one area only.
 
 - The limit is kept. Every later `ca auth login` on that profile asks for the same scopes, and a
-  command that needs another scope fails with the missing scope named instead of offering to sign in
+  command that needs another scope fails with the missing scope named, and a hint to use another profile or change the set, instead of offering to sign in
   again for it.
 - `--only-scope` again on that profile replaces the set. `--scope` on it is refused.
 - `--only-scope` on a profile that is already a full sign-in is refused: it would narrow the profile

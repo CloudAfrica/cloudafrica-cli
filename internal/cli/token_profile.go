@@ -215,6 +215,22 @@ func (a *App) tokenProfileName() string {
 	return ""
 }
 
+// limitedProfile is the name and scope set of the selected profile when it is signed in with --only-scope
+// ("" when it is not, or CLOUDAFRICA_TOKEN supplies the credential).
+func (a *App) limitedProfile() (string, []string) {
+	if strings.TrimSpace(a.Getenv("CLOUDAFRICA_TOKEN")) != "" {
+		return "", nil
+	}
+	name, err := a.profileName()
+	if err != nil {
+		return "", nil
+	}
+	if p, err := a.Store.Load(name); err == nil && !p.IsToken() && len(p.OnlyScopes) > 0 {
+		return name, p.OnlyScopes
+	}
+	return "", nil
+}
+
 // tokenProfileHint is the remedy under a refusal of the token stored in profile name. A token profile
 // is never signed in again or paired, so the remedy is a new token.
 func (a *App) tokenProfileHint(err error, name string) string {

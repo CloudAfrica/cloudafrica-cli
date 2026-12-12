@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	cloudafrica "github.com/CloudAfrica/cloudafrica-go"
 )
 
 func memoryScopes() []string { return []string{"read:ai-platform", "write:ai-platform"} }
@@ -122,10 +124,18 @@ func TestOnlyScopeRefusals(t *testing.T) {
 		"no colon":                 {"auth", "login", "--profile", "m", "--only-scope", "nocolon"},
 		"empty":                    {"auth", "login", "--profile", "m", "--only-scope", " "},
 		"with --scope":             {"auth", "login", "--profile", "m", "--only-scope", "read:compute", "--scope", "write:billing"},
+		"with --with-token":        {"auth", "login", "--profile", "m", "--with-token", "--only-scope", "read:compute"},
 	} {
 		if code := h.run(args...); code != ExitUsage {
 			t.Errorf("%s: exit %d, stderr %s", name, code, h.stderr)
 		}
+	}
+	if h.run("auth", "login", "--profile", "m", "--with-token", "--only-scope", "read:compute"); !strings.Contains(h.stderr.String(), "--with-token cannot be used with --only-scope") {
+		t.Errorf("--with-token with --only-scope: %s", h.stderr)
+	}
+	if code := h.run("auth", "login", "--profile", "m", "--device", "--only-scope", "protected:tokens"); code == 0 ||
+		!strings.Contains(h.stderr.String(), "--no-device --only-scope protected:tokens") {
+		t.Errorf("device sign-in with protected:tokens: exit %d, stderr %s", code, h.stderr)
 	}
 	if len(h.fake.Authorizations) != 0 {
 		t.Errorf("a refused sign-in reached the authorize endpoint %d times", len(h.fake.Authorizations))
@@ -157,6 +167,14 @@ func TestLimitedProfileNeverOffersToSignInAgainForAScope(t *testing.T) {
 	if strings.Contains(h.stderr.String(), "[y/N]") || len(h.fake.Authorizations) != n {
 		t.Errorf("offered a sign-in that cannot add the scope: %s", h.stderr)
 	}
+	for _, want := range []string{"Profile m is limited to read:compute write:compute", "--profile m", "--only-scope"} {
+		if !strings.Contains(h.stderr.String(), want) {
+			t.Errorf("hint lacks %q: %s", want, h.stderr)
+		}
+	}
+	if strings.Contains(h.stderr.String(), "tick it on the consent page") {
+		t.Errorf("hint still points at the consent page: %s", h.stderr)
+	}
 }
 
 func TestAuthStatusShowsTheLimit(t *testing.T) {
@@ -182,5 +200,33 @@ func TestAuthHeaderOnATokenProfile(t *testing.T) {
 	seedTokenProfile(t, h, secret, time.Now().Add(-time.Minute))
 	if code := h.run("auth", "header", "--profile", "ci"); code != ExitAuth || strings.Contains(h.stdout.String(), secret) {
 		t.Errorf("expired token profile: exit %d, stdout leaks %v", code, strings.Contains(h.stdout.String(), secret))
+	}
+}
+
+func TestLimitedProfileElevateHintNamesTheLimit(t *testing.T) {
+	h := newHarness(t)
+	h.mustRun("auth", "login", "--profile", "m", "--only-scope", "read:compute")
+	if code := h.run("auth", "elevate", "--profile", "m"); code == 0 ||
+		!strings.Contains(h.stderr.String(), "Profile m is limited to read:compute") ||
+		strings.Contains(h.stderr.String(), "tick the protected: scopes") {
+		t.Errorf("elevate on a limited profile: exit %d, stderr %s", code, h.stderr)
+	}
+}
+
+func TestLimitedCannotFix(t *testing.T) {
+	refused := func(sc string) error {
+		return &cloudafrica.APIError{Status: 403, Type: "https://x/insufficient-scope", Scope: sc}
+	}
+	notPaired := &cloudafrica.APIError{Status: 403, Type: "https://x/not-paired"}
+	full := &session{}
+	if full.limitedCannotFix(refused("protected:compute")) {
+		t.Error("a full sign-in is never limited")
+	}
+	ltd := &session{onlyScopes: []string{"read:compute"}}
+	if !ltd.limitedCannotFix(refused("protected:compute")) || ltd.limitedCannotFix(refused("read:compute")) {
+		t.Error("a refused scope outside the set cannot be fixed; one inside it can")
+	}
+	if !ltd.limitedCannotFix(notPaired) || (&session{onlyScopes: []string{"protected:compute"}}).limitedCannotFix(notPaired) {
+		t.Error("not-paired is fixable only when the set holds a protected: scope")
 	}
 }

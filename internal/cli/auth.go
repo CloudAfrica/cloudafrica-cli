@@ -78,7 +78,7 @@ func (a *App) authCmd() *cobra.Command {
 				return usageErr(errors.New("--force is for --with-token"))
 			}
 			if withToken {
-				for _, f := range []string{"device", "no-device", "scope", "account"} {
+				for _, f := range []string{"device", "no-device", "scope", "only-scope", "account"} {
 					if cmd.Flags().Changed(f) {
 						return usageErr(fmt.Errorf("--with-token cannot be used with --%s", f))
 					}
@@ -266,10 +266,15 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		signIn, used = auth.DeviceLogin, flowDevice
 	}
 	if used == flowDevice && slices.Contains(scopes, protectedTokensScope) {
-		if slices.ContainsFunc(extra, func(sc string) bool { return strings.TrimSpace(sc) == protectedTokensScope }) {
+		asked := slices.ContainsFunc(extra, func(sc string) bool { return strings.TrimSpace(sc) == protectedTokensScope })
+		flag := "--scope"
+		if slices.Contains(onlyScopes, protectedTokensScope) {
+			asked, flag = true, "--only-scope"
+		}
+		if asked {
 			return used, fmt.Errorf("%s cannot be requested with a device sign-in, because a code typed on another "+
 				"machine is how a phished approval looks; use `%s` on a machine with a browser", protectedTokensScope,
-				profileCmd(a.exe()+" auth login --no-device --scope "+protectedTokensScope, name))
+				profileCmd(a.exe()+" auth login --no-device "+flag+" "+protectedTokensScope, name))
 		}
 		// Only a stored choice from an earlier browser sign-in asks for it: leave it out here.
 		fmt.Fprintf(a.Stderr, "Note: a device sign-in cannot hold %s, so this one leaves it out. "+
@@ -566,8 +571,13 @@ func (a *App) elevateSignIn(ctx context.Context, s *session) error {
 	if s.scope != "" && !slices.ContainsFunc(strings.Fields(s.scope), func(sc string) bool {
 		return strings.HasPrefix(sc, "protected:")
 	}) {
-		return &hintedError{err: errNoProtectedScope,
-			hint: "Run `ca auth login` and tick the protected: scopes on the consent page."}
+		h := "Run `ca auth login` and tick the protected: scopes on the consent page."
+		if len(s.onlyScopes) > 0 {
+			h = "Profile " + s.name + " is limited to " + strings.Join(s.onlyScopes, " ") + ", so it cannot be paired. " +
+				"Use another profile, or add a protected: scope with `" +
+				profileCmd("ca auth login --only-scope <scope> ...", s.name) + "`, naming every scope it needs."
+		}
+		return &hintedError{err: errNoProtectedScope, hint: h}
 	}
 	label := elevateLabel
 	probe := func(s *session) error {

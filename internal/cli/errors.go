@@ -155,6 +155,25 @@ func ExitCode(err error) int {
 	return ExitAPI
 }
 
+// refusesScope is whether err is the API refusing a scope or a pairing: the refusals a profile limited to
+// named scopes cannot clear by signing in again.
+func refusesScope(err error) bool {
+	_, step := stepUpSlug(err)
+	return step || missingOrdinaryScope(err) != ""
+}
+
+// limitedHint is the remedy under a scope refusal of the profile name, limited to only. fallback is the
+// hint the generic path chose: a hintedError's own remedy stays, since it was written for that error.
+func limitedHint(err error, name string, only []string, fallback string) string {
+	var he *hintedError
+	if errors.As(err, &he) {
+		return fallback
+	}
+	return "Profile " + name + " is limited to " + strings.Join(only, " ") + ", so signing in again cannot add a " +
+		"scope. Use another profile, or change the set with `" +
+		profileCmd("ca auth login --only-scope <scope> ...", name) + "`, naming every scope it needs."
+}
+
 // hint is the remedy printed under an error; envToken is whether
 // CLOUDAFRICA_TOKEN supplied the credential, elevation whether
 // CLOUDAFRICA_ELEVATION went with it.
