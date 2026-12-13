@@ -181,3 +181,6 @@ Author misses the PR review caught. Check these before opening a PR.
   dropped the validated (command, flag) pairs from 65 to 50. Count them before and after, and diff the removed example lines (a `-q` caveat, `--enabled=false`).
 - **Test the replacement claim, not the old wording.** "Three flags" became "one example per section", false again, because the sweep grepped the old text.
 - **A changed default is grepped by its value.** Dropping the `:tokens` scopes from the default sign-in left docs, hints and a comment that assumed the old default.
+- **A new `login` flag joins the `--with-token` refusal list in the same commit.** `--only-scope` was silently ignored with `--with-token`. Assert the stderr text: an empty-stdin usage error exits the same code and hides the miss (#40).
+- **A new per-profile mode changes every remedy that says `ca auth login`.** Grep `ca auth login`, and sweep each hint and offer. A hint's predicate is the function that gates the offer (`limitedCannotFix`), never a second copy (#40).
+- **A suggested command that replaces a stored set lists the whole set.** `--only-scope protected:tokens` dropped the profile's other scopes. Name every scope, or give the plain form that reuses the stored set (#40).
