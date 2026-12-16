@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -19,8 +20,15 @@ func (status503) RoundTrip(*http.Request) (*http.Response, error) {
 // A cut answer and a failed send are lost replies; only for a single-shot request.
 func TestSingleShotTransportMarksLostReplies(t *testing.T) {
 	cut := errors.New("cut")
-	for name, base := range map[string]http.RoundTripper{"send": failing{cut}, "body": cutBody{cut}} {
-		rt := &singleShotTransport{base: base}
+	for name, c := range map[string]struct {
+		base http.RoundTripper
+		lost bool
+	}{
+		"never sent": {failing{cut, false}, false},
+		"no reply":   {failing{cut, true}, true},
+		"cut body":   {cutBody{cut}, true},
+	} {
+		rt := &singleShotTransport{base: c.base}
 		for _, once := range []bool{true, false} {
 			ctx := context.Background()
 			if once {
@@ -33,16 +41,24 @@ func TestSingleShotTransportMarksLostReplies(t *testing.T) {
 				_ = resp.Body.Close()
 			}
 			var lost *lostReplyError
-			if !errors.Is(err, cut) || errors.As(err, &lost) != once {
+			if !errors.Is(err, cut) || errors.As(err, &lost) != (once && c.lost) {
 				t.Errorf("%s, once %v: %v", name, once, err)
 			}
 		}
 	}
 }
 
-type failing struct{ err error }
+type failing struct {
+	err  error
+	sent bool
+}
 
-func (f failing) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
+func (f failing) RoundTrip(req *http.Request) (*http.Response, error) {
+	if trace := httptrace.ContextClientTrace(req.Context()); f.sent && trace != nil {
+		trace.WroteHeaders()
+	}
+	return nil, f.err
+}
 
 type cutBody struct{ err error }
 

@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -222,6 +225,7 @@ func TestUnsureWritesSayToCheckFirst(t *testing.T) {
 			"503":      {fakeapi.Canned{Status: 503, Body: `{"title":"busy"}`}, true},
 			"502":      {fakeapi.Canned{Status: 502, Body: `bad gateway`}, true},
 			"no reply": {fakeapi.Canned{Drop: true}, true},
+			"not JSON": {fakeapi.Canned{Body: `<html>`}, true},
 			"400": {fakeapi.Canned{Status: 400,
 				Body: `{"title":"Bad request","status":400,"detail":"line 2: content is empty"}`}, false},
 		} {
@@ -248,6 +252,16 @@ func TestMemoryImportWithNoCountSaysToCheckFirst(t *testing.T) {
 	if code := h.run("memory-stores", "import", "team-notes", "-d", "{}"); code == ExitOK ||
 		!strings.Contains(h.stderr.String(), "imported anyway") {
 		t.Errorf("exit %d, stderr %s", code, h.stderr)
+	}
+}
+
+// A connection that was never made wrote nothing.
+func TestARefusedConnectionIsNoUnsureWrite(t *testing.T) {
+	req, _ := http.NewRequestWithContext(singleShot(context.Background()), http.MethodPost, "http://127.0.0.1:1/", nil)
+	_, err := (&singleShotTransport{base: http.DefaultTransport}).RoundTrip(req)
+	var lost *lostReplyError
+	if err == nil || errors.As(err, &lost) {
+		t.Errorf("err = %v", err)
 	}
 }
 

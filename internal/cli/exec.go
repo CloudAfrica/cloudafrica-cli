@@ -395,11 +395,7 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 			return &hintedError{err: err, hint: fmt.Sprintf(conflictHints[op.OperationID], targets[0].given)}
 		}
 		if err != nil && unrepeatable[op.OperationID] != "" {
-			var named []any
-			if len(targets) > 0 {
-				named = []any{targets[0].given}
-			}
-			return unsureHint(op.OperationID, err, named...)
+			return unsureHint(op.OperationID, err, firstGiven(targets)...)
 		}
 		return err
 	})
@@ -431,7 +427,7 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 			return err
 		}
 		if status != http.StatusNoContent && op.Columns != "" && !bodyOmittedOnReplay[op.OperationID] {
-			return fmt.Errorf("HTTP %d with an empty body", status)
+			return unreadable(op.OperationID, fmt.Errorf("HTTP %d with an empty body", status), targets)
 		}
 		if a.TTY && !a.quiet {
 			fmt.Fprintln(a.Stderr, "Done.")
@@ -439,7 +435,7 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		return nil
 	}
 	if !json.Valid(resp) {
-		return fmt.Errorf("HTTP %d: the response is not JSON", status)
+		return unreadable(op.OperationID, fmt.Errorf("HTTP %d: the response is not JSON", status), targets)
 	}
 	if err := missingURL(op.OperationID, resp); err != nil {
 		return err
