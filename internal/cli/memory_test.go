@@ -309,7 +309,7 @@ func TestChannelPostGetShowsTheBody(t *testing.T) {
 	}
 }
 
-// The API answers a new store with its address alone.
+// The published API gives a new store's 201 no body, only a Location.
 func TestMemoryStoreCreateNamesTheNewStore(t *testing.T) {
 	for flag, want := range map[string]string{
 		"-q":     storeID + "\n",
