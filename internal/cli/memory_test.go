@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -181,5 +182,116 @@ func TestInboxNamesANewSession(t *testing.T) {
 		if !strings.Contains(h.stderr.String(), "--client-session s-9") || !strings.Contains(h.stdout.String(), "p1") {
 			t.Errorf("%v: stdout %s, stderr %s", flag, h.stdout, h.stderr)
 		}
+	}
+}
+
+// The lines go out byte for byte.
+func TestMemoryImportSendsEveryLine(t *testing.T) {
+	const lines = "{\"content\":\"a\"}\n{\"content\":\"b\"}\n"
+	h := withStore(t, map[string]fakeapi.Canned{"POST " + records("/actions/import"): {Body: `{"imported":2}`}})
+	h.stdin = lines
+	h.mustRun("memory-stores", "import", "team-notes", "-d", "@-")
+	sent, err := io.ReadAll(h.fake.Writes[0].Body)
+	if err != nil || string(sent) != lines {
+		t.Errorf("sent %q, %v", sent, err)
+	}
+}
+
+// A failure that may follow the write says to look before writing again; a refusal does not.
+func TestUnsureWritesSayToCheckFirst(t *testing.T) {
+	const mayHave = "anyway"
+	writes := map[string]struct {
+		route string
+		args  []string
+		hint  string
+	}{
+		"import": {records("/actions/import"),
+			[]string{"memory-stores", "import", "team-notes", "-d", "{}"}, "ca memory-stores records list"},
+		"note": {records("/records"),
+			[]string{"memory-stores", "records", "create", "--memory-store", "team-notes", "--content", "a"},
+			"ca memory-stores records list"},
+		"post": {"/v1/channel/posts",
+			[]string{"channel", "posts", "create", "--client-session", "s", "--kind", "trap", "--headline", "h"},
+			"could send it twice"},
+	}
+	for name, w := range writes {
+		for answer, c := range map[string]struct {
+			canned fakeapi.Canned
+			unsure bool
+		}{
+			"503":      {fakeapi.Canned{Status: 503, Body: `{"title":"busy"}`}, true},
+			"502":      {fakeapi.Canned{Status: 502, Body: `bad gateway`}, true},
+			"no reply": {fakeapi.Canned{Drop: true}, true},
+			"400": {fakeapi.Canned{Status: 400,
+				Body: `{"title":"Bad request","status":400,"detail":"line 2: content is empty"}`}, false},
+		} {
+			h := withStore(t, map[string]fakeapi.Canned{"POST " + w.route: c.canned})
+			code := h.run(w.args...)
+			said := h.stderr.String()
+			// net/http itself resends a keyed request whose reused connection closed unanswered.
+			h.fake.Mu.Lock()
+			sent := len(h.fake.WriteURLs)
+			h.fake.Mu.Unlock()
+			if code == ExitOK || sent != 1 && !c.canned.Drop || strings.Contains(said, mayHave) != c.unsure ||
+				c.unsure && !strings.Contains(said, w.hint) {
+				t.Errorf("%s, %s: exit %d, sent %d, stderr %s", name, answer, code, sent, said)
+			}
+			if answer == "400" && !strings.Contains(said, "line 2: content is empty") {
+				t.Errorf("%s: the server's reason is lost: %s", name, said)
+			}
+		}
+	}
+}
+
+func TestMemoryImportWithNoCountSaysToCheckFirst(t *testing.T) {
+	h := withStore(t, map[string]fakeapi.Canned{"POST " + records("/actions/import"): {Body: `{}`}})
+	if code := h.run("memory-stores", "import", "team-notes", "-d", "{}"); code == ExitOK ||
+		!strings.Contains(h.stderr.String(), "imported anyway") {
+		t.Errorf("exit %d, stderr %s", code, h.stderr)
+	}
+}
+
+// --quiet prints ids alone on stdout, and says on stderr what they leave out.
+func TestQuietAgentCommandsSayWhatIdsLeaveOut(t *testing.T) {
+	for name, c := range map[string]struct {
+		route, body, stdout string
+		args, notes         []string
+	}{
+		"duplicate": {"POST " + records("/records"), `{"status":"DUPLICATE","id":"n1"}`, "n1\n",
+			[]string{"memory-stores", "records", "create", "--memory-store", "team-notes", "--content", "c"},
+			[]string{"Not stored: n1"}},
+		"recall": {"POST " + records("/actions/recall"),
+			`{"hits":[{"record":{"id":"n1"},"score":1}],"matched":3,"keywordOnly":true}`, "n1\n",
+			[]string{"memory-stores", "recall", "team-notes", "--query", "q"},
+			[]string{"Only keywords", "1 of 3", "--max-hits"}},
+		"feed": {"POST /v1/channel/actions/feed", `{"posts":[{"id":"p1"}],"matched":7}`, "p1\n",
+			[]string{"channel", "feed", "--ref", "ticket:ACME-1"}, []string{"1 of 7", "--max-posts"}},
+		"session": {"POST /v1/channel/sessions", `{"clientSession":"s-1","handle":"h"}`, "s-1\n",
+			[]string{"channel", "sessions", "create"}, nil},
+		"post": {"POST /v1/channel/posts", `{"id":"p9","threadId":"t1"}`, "p9\n",
+			[]string{"channel", "posts", "create", "--client-session", "s", "--kind", "trap", "--headline", "h"}, nil},
+	} {
+		h := withStore(t, map[string]fakeapi.Canned{c.route: {Body: c.body}})
+		h.mustRun(append(c.args, "-q")...)
+		if h.stdout.String() != c.stdout {
+			t.Errorf("%s: stdout %q", name, h.stdout)
+		}
+		for _, want := range c.notes {
+			if !strings.Contains(h.stderr.String(), want) {
+				t.Errorf("%s: stderr lacks %q: %s", name, want, h.stderr)
+			}
+		}
+		if c.notes == nil && h.stderr.Len() != 0 {
+			t.Errorf("%s: stderr %s", name, h.stderr)
+		}
+	}
+}
+
+func TestChannelPostGetShowsTheBody(t *testing.T) {
+	h := signedIn(t)
+	canned(h, map[string]fakeapi.Canned{"GET /v1/channel/posts/p1": {Body: `{"id":"p1","body":"the detail","refs":["r"]}`}})
+	h.mustRun("channel", "posts", "get", "p1", "-o", "table")
+	if !strings.Contains(h.stdout.String(), "the detail") {
+		t.Errorf("stdout %s", h.stdout)
 	}
 }

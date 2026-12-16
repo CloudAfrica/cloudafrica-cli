@@ -6,26 +6,26 @@ Every command follows these, and every command has `--help`.
   project as its argument or through a flag such as `--vm`, a name works as well as an id; a member is
   named by email and a support ticket by its reference number. A flag ending in `-resource-id`
   (`--vpc-resource-id`, `--bucket-resource-id`) is sent as given and needs the id: `ca vpcs get main -q`
-  prints it. An id is the resource's prefix, `_` and 10 characters, such as `vm_4ieopygwn6`
-  (a memory store's id is a UUID). A value of
+  prints it. An id is the resource's prefix, `_` and 10 characters, such as `vm_4ieopygwn6`. A value of
   that shape with the right prefix is used as an id without listing anything, except for the two kinds
   of value below. A name that matches nothing is refused; one that matches several is refused with
   their ids. When the names cannot be listed (the credential lacks the scope, say), the value is used as
   an id. Two kinds of value are looked up on the resource that holds them: the SSH key of
   `vms ssh-keys detach` on the VM, and a VIP in its VPC. There, an id or name that is not found is
-  refused, and so is the command when the list cannot be read.
+  refused, and so is the command when the list cannot be read. A memory store's id is a UUID, used the
+  same way.
 - **Waiting.** A command that starts an operation waits for it, printing progress on a terminal, and
   exits 1 if it fails. `--no-wait` prints the operation and returns; `ca operations wait` follows it later.
 - **Confirmation.** Deletes and protected actions ask first on a terminal; off a terminal they need
   `--yes`.
 - **Request bodies.** Flags set the top-level fields; `-d/--data` takes the whole JSON body
   (`-d @file.json` or `-d @-` for stdin), and flags given with it win. `vms create` takes flags
-  only.
+  only, and `memory-stores import` takes NDJSON lines in `-d`.
 - **Lists** follow every page. `--limit N` prints one page as the API returns it; the next page is
   `--limit N --cursor <next>`.
 - **Output** is a table on a terminal and JSON otherwise; `-o table`, `-o json` or `-o yaml` chooses one, and `-q` prints ids only (the
   secret key for `bucket-keys create` and `reveal-secret`; `service-tokens create` ignores `-o` and `-q`
-  and always prints just the secret). JSON and YAML are the API's response as
+  and always prints just the secret; `memory-stores export` always writes NDJSON and refuses both). JSON and YAML are the API's response as
   returned, with two exceptions. A list followed across pages prints its rows as one array (`--limit`
   prints the page as returned). A command that starts an operation prints the finished operation, or
   with `--no-wait` just `{"operationId": "..."}`.

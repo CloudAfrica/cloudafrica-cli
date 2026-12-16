@@ -79,7 +79,7 @@ type Param struct {
 type Field struct {
 	Name string
 	Flag string
-	// Type is string, integer, number, boolean or stringList (a query parameter sent once per element).
+	// Type is string, integer, number, boolean or stringList (a query parameter sent once per element, or a body field).
 	Type string
 	// Format is the integer's width, int32 or int64 ("" for int64).
 	Format   string

@@ -27,7 +27,7 @@ ca memory-stores recall MEMORY_STORE [flags]
       --query string      the question to rank notes against (required)
       --ref string        only notes with this ref
       --subject string    only notes about this subject
-      --tag stringArray   a tag (repeat the flag for each value)
+      --tag stringArray   only your own notes and conventions with any of these tags (repeat the flag for each value)
 ```
 
 ### Options inherited from parent commands

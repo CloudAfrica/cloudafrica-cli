@@ -6,6 +6,7 @@ package gen
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -68,8 +69,9 @@ type OpOverlay struct {
 	Positional string                 `json:"positional"`
 	Wait       string                 `json:"wait"`
 	Flags      map[string]FlagOverlay `json:"flags"`
-	// Body declares flags for body fields openapi.json does not type: any field of a body with no
-	// properties, or an array-of-strings property. flags: renames or hides them like any other.
+	// Body declares body flags generation would not make: any field of a body with no properties, or an
+	// array-of-strings property, which is otherwise left to --data. flags: renames or hides them like any
+	// other.
 	Body       map[string]BodyOverlay `json:"body"`
 	AtLeastOne []string               `json:"atLeastOne"`
 	Exclusive  [][]string             `json:"exclusive"`
@@ -796,9 +798,18 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 			}
 			for _, name := range sortedKeys(oo.Body) {
 				d := oo.Body[name]
-				if len(bs.Properties) > 0 && (d.Type != "stringList" || !g.isStringArray(bs.Properties[name])) {
-					g.fail("%s: commands.yaml body: %s: only an array of strings can be declared on a typed body",
-						op.OperationID, name)
+				required, help := d.Required, d.Help
+				if len(bs.Properties) > 0 {
+					if d.Type != "stringList" || !g.isStringArray(bs.Properties[name]) {
+						g.fail("%s: commands.yaml body: %s: only an array of strings can be declared on a typed body",
+							op.OperationID, name)
+						continue
+					}
+					required = required || slices.Contains(bs.Required, name)
+					help = cmp.Or(help, bs.Properties[name].Description)
+				}
+				if len(d.Enum) > 0 && d.Type != "string" {
+					g.fail("%s: commands.yaml body: %s: only a string takes an enum", op.OperationID, name)
 					continue
 				}
 				ds := &schema{Type: d.Type}
@@ -816,9 +827,11 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 				for _, e := range d.Enum {
 					ds.Enum = append(ds.Enum, e)
 				}
-				if f, ok := field(name, ds, d.Required, d.Help, declaredField); ok {
+				if f, ok := field(name, ds, required, help, declaredField); ok {
 					f.Verbatim = d.Type == "stringList"
 					c.Body = append(c.Body, f)
+				} else {
+					c.BodyNested = true
 				}
 			}
 		}
@@ -926,7 +939,7 @@ func (g *generator) isStringArray(s *schema) bool {
 		return false
 	}
 	item := g.resolve(a.Items)
-	return item != nil && typeOf(item) == "string"
+	return item != nil && typeOf(item) == "string" && len(item.Enum) == 0
 }
 
 func firstLine(s string) string {

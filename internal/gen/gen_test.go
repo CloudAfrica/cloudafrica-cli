@@ -487,6 +487,30 @@ func TestGenerateRefuses(t *testing.T) {
 			},
 			want: "createWidget: commands.yaml body: name: only an array of strings can be declared on a typed body",
 		},
+		"declared list on a property the typed body lacks": {
+			overlay: func(o string) string { return o + "    body:\n      nope: {type: stringList}\n" },
+			want:    "createWidget: commands.yaml body: nope: only an array of strings can be declared on a typed body",
+		},
+		"declared list on a property that is no array": {
+			overlay: func(o string) string { return o + "    body:\n      name: {type: stringList}\n" },
+			want:    "createWidget: commands.yaml body: name: only an array of strings can be declared on a typed body",
+		},
+		"declared list on an enum array": {
+			doc: func(d map[string]any) {
+				at(d, "components", "schemas", "CreateWidget", "properties", "tags")["items"] =
+					map[string]any{"type": "string", "enum": []any{"a"}}
+			},
+			overlay: func(o string) string { return o + "    body:\n      tags: {type: stringList}\n" },
+			want:    "createWidget: commands.yaml body: tags: only an array of strings can be declared on a typed body",
+		},
+		"enum on a declared field that is no string": {
+			doc: untypedBody,
+			overlay: func(o string) string {
+				return strings.Replace(o, "    flags:\n      ramMib: {name: ram-gib, scale: 1024}\n",
+					"    body:\n      x: {type: integer, enum: [\"1\"]}\n", 1)
+			},
+			want: "createWidget: commands.yaml body: x: only a string takes an enum",
+		},
 		"declared body field of an unknown type": {
 			doc: untypedBody,
 			overlay: func(o string) string {
@@ -601,6 +625,27 @@ func TestGenerateDeclaredBodyFields(t *testing.T) {
 		got["tag"].Name != "tags" || !op.BodyNested {
 		t.Errorf("body %+v, nested %v", op.Body, op.BodyNested)
 	}
+}
+
+// A list declared on a typed body keeps what the property already says about it.
+func TestGenerateDeclaredListKeepsThePropertysRequiredAndHelp(t *testing.T) {
+	d := fixtureDoc()
+	widget := at(d, "components", "schemas", "CreateWidget")
+	widget["required"] = []any{"name", "tags"}
+	at(d, "components", "schemas", "CreateWidget", "properties", "tags")["description"] = "Tags to set."
+	out, _, err := generate(t, d, fixtureOverlay+"    body:\n      tags: {type: stringList}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range opByID(t, out, "createWidget").Body {
+		if f.Name == "tags" {
+			if !f.Required || f.Help != "Tags to set." {
+				t.Errorf("tags = %+v", f)
+			}
+			return
+		}
+	}
+	t.Error("no tags flag")
 }
 
 // A GET that pages under its own schema name is a list; without cursor and limit it is a get.

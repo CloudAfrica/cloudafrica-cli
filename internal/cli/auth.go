@@ -353,8 +353,13 @@ func (a *App) login(ctx context.Context, name, accountID string, flow loginFlow,
 		return used, err
 	}
 	if missing := missingScopes(scopes, tok.Scope); len(missing) > 0 {
-		fmt.Fprintf(a.Stderr, "Warning: not granted: %s. Commands that need them will be refused; "+
-			"sign in again and tick them on the consent page.\n", strings.Join(missing, ", "))
+		remedy := "sign in again and tick them on the consent page"
+		if slices.ContainsFunc(missing, featureScope) {
+			remedy = "sign in again and tick those the consent page offers. It does not offer the scopes of a " +
+				"feature your account lacks"
+		}
+		fmt.Fprintf(a.Stderr, "Warning: not granted: %s. Commands that need them will be refused; %s.\n",
+			strings.Join(missing, ", "), remedy)
 	}
 	if old != nil && old.RefreshToken != "" && old.RefreshToken != p.RefreshToken {
 		if err := a.revokeOld(ctx, old); err != nil {

@@ -70,6 +70,9 @@ func loginGrants(scope string) bool {
 	return scope == "" || strings.Contains(scope, ":")
 }
 
+// featureScope is whether the consent page offers scope only to an account that has its feature.
+func featureScope(scope string) bool { return strings.HasSuffix(scope, ":ai-platform") }
+
 // loginFlag is the `ca auth login` flag that requests scope ("" for a default one).
 func loginFlag(scope string) string {
 	if scope == "" || slices.Contains(defaultScopes, scope) {
@@ -241,6 +244,10 @@ func scopeHint(scope string, envToken, protected bool) string {
 		return "This sign-in was not granted a scope this action needs. Run `ca auth login` and tick every scope " +
 			"on the consent page."
 	}
-	return "This sign-in was not granted " + scope + ". Run `ca auth login" + loginFlag(scope) +
+	remedy := "This sign-in was not granted " + scope + ". Run `ca auth login" + loginFlag(scope) +
 		"` and tick it on the consent page."
+	if featureScope(scope) {
+		remedy += " The page does not offer it when your account lacks the feature."
+	}
+	return remedy
 }

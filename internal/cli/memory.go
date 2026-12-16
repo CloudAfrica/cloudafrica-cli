@@ -129,24 +129,22 @@ func (a *App) importNotes(ctx context.Context, s *session, pr output.Printer, st
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", ndjson)
+	unsure := func(err error) error { return unsureHint("importMemories", err, given) }
 	resp, err := rawDo(s, req)
-	if errors.Is(err, errNotRetried) {
-		return &hintedError{err: errNotRetried, hint: fmt.Sprintf(unrepeatable["importMemories"], given)}
-	}
 	if err != nil {
-		return err
+		return unsure(err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return err
+		return unsure(err)
 	}
 	if err := cloudafrica.CheckResponse(resp, body); err != nil {
-		return err
+		return unsure(err)
 	}
 	imported := field(decode(body), "imported")
 	if imported == "" {
-		return fmt.Errorf("HTTP %d: the response does not say how many notes were imported", resp.StatusCode)
+		return unsure(&lostReplyError{fmt.Errorf("HTTP %d: the response does not say how many notes were imported", resp.StatusCode)})
 	}
 	return pr.Print(output.Result{Value: json.RawMessage(body), Headers: []string{"IMPORTED"},
 		Rows: [][]string{{imported}}})

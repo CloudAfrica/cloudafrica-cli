@@ -241,6 +241,21 @@ func TestLoginWarnsWhenScopeNotGranted(t *testing.T) {
 	}
 }
 
+// A scope the consent page offers only with its feature is not promised on the page.
+func TestScopeRemediesAllowForAMissingFeature(t *testing.T) {
+	h := newHarness(t)
+	h.fake.GrantScopes = func([]string) []string { return []string{"read:compute"} }
+	h.mustRun("auth", "login")
+	if s := h.stderr.String(); !strings.Contains(s, "read:ai-platform") || !strings.Contains(s, "feature your account lacks") {
+		t.Errorf("warning: %s", s)
+	}
+	for scope, feature := range map[string]bool{"write:ai-platform": true, "write:billing": false} {
+		if got := scopeHint(scope, false, false); strings.Contains(got, "lacks the feature") != feature {
+			t.Errorf("%s: %s", scope, got)
+		}
+	}
+}
+
 func TestRefreshRotatesAndPersistsBeforeUse(t *testing.T) {
 	h := newHarness(t)
 	old := h.seed("default", compute(), time.Now().Add(30*time.Second)) // inside the 60 s margin

@@ -394,8 +394,12 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		if err != nil && cloudafrica.IsSlug(err, "conflict") && conflictHints[op.OperationID] != "" && len(targets) > 0 {
 			return &hintedError{err: err, hint: fmt.Sprintf(conflictHints[op.OperationID], targets[0].given)}
 		}
-		if errors.Is(err, errNotRetried) && len(targets) > 0 {
-			return &hintedError{err: errNotRetried, hint: fmt.Sprintf(unrepeatable[op.OperationID], targets[0].given)}
+		if err != nil && unrepeatable[op.OperationID] != "" {
+			var named []any
+			if len(targets) > 0 {
+				named = []any{targets[0].given}
+			}
+			return unsureHint(op.OperationID, err, named...)
 		}
 		return err
 	})
@@ -443,9 +447,10 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	if err := printRaw(pr, op.Columns, resp); err != nil {
 		return err
 	}
-	// --quiet prints only post ids, so a newly registered session is named on stderr there too.
-	registered := op.OperationID == "readChannelInbox" && field(decode(resp), "session.clientSession") != "" && pr.Quiet
-	if note := tableNote(op.OperationID, resp); note != "" && (pr.Format == output.Table && !pr.Quiet || registered) {
+	if note := quietNote(op.OperationID, resp); note != "" && (pr.Format == output.Table || pr.Quiet) {
+		fmt.Fprintln(a.Stderr, note)
+	}
+	if note := tableNote(op.OperationID, resp); note != "" && pr.Format == output.Table && !pr.Quiet {
 		fmt.Fprintln(a.Stderr, note)
 	}
 	return missingSecret(op.OperationID, name, resp)

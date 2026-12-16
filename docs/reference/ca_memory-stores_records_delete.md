@@ -4,7 +4,7 @@ Forget a note
 
 ### Synopsis
 
-Deletes a note at once. Only the note's owner may delete it; a store admin can also erase notes with `ca memory-stores records erase`.
+Deletes a note at once. Only the note's owner may delete it. `ca memory-stores records erase --subject` deletes every owner's notes with that subject, and needs only the account's write tier.
 
 ```
 ca memory-stores records delete RECORD_ID [flags]

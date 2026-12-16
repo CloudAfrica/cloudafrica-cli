@@ -4,7 +4,7 @@ Erase notes by subject or owner
 
 ### Synopsis
 
-Deletes many notes at once: give exactly one of --subject and --owner. --subject deletes every note with that subject, whoever owns it, private ones included. --owner deletes every note of one owner (user:<id> or service:<id>) and is for a store admin. Conventions that match are kept unless you are a store admin, and counted. Needs the account's write tier. It cannot be undone.
+Deletes many notes at once: give exactly one of --subject and --owner. --subject deletes every note with that subject, whoever owns it, private ones included. --owner deletes every note of one owner (user:<id> or service:<id>) and is for a store admin; it leaves conventions. Conventions with the --subject are kept unless you are a store admin, and counted. Needs the account's write tier. It cannot be undone.
 
 ```
 ca memory-stores records erase [flags]
