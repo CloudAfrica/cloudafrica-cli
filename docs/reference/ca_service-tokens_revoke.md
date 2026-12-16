@@ -7,7 +7,7 @@ Revoke a service-account token
 The token stops working at once. Revoking narrows reach, so it needs no protected action. It also needs read:tokens, because the token is looked up first.
 
 ```
-ca service-tokens revoke SERVICE_TOKENS_ID [flags]
+ca service-tokens revoke SERVICE_TOKEN_ID [flags]
 ```
 
 ### Examples

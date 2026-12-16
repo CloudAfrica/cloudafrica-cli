@@ -184,3 +184,6 @@ Author misses the PR review caught. Check these before opening a PR.
 - **A new `login` flag joins the `--with-token` refusal list in the same commit.** `--only-scope` was silently ignored with `--with-token`. Assert the stderr text: an empty-stdin usage error exits the same code and hides the miss (#40).
 - **A new per-profile mode changes every remedy that says `ca auth login`.** Grep `ca auth login`, and sweep each hint and offer. A hint's predicate is the function that gates the offer (`limitedCannotFix`), never a second copy (#40).
 - **A suggested command that replaces a stored set lists the whole set.** `--only-scope protected:tokens` dropped the profile's other scopes. Name every scope, or give the plain form that reuses the stored set (#40).
+- **A test that makes room for a result you cannot explain is hiding a defect.** A dropped write was
+  sometimes sent twice, and the test allowed it: `net/http` resends a request that has an
+  `Idempotency-Key` and `GetBody`. Require the exact count and find the sender.

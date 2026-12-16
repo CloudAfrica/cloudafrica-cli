@@ -353,7 +353,7 @@ func (a *App) Root() *cobra.Command {
 		c.GroupID = "cli"
 		root.AddCommand(c)
 	}
-	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd(), a.serviceTokensCmd())
+	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd(), a.serviceTokensCmd(), a.memoryStoresCmd())
 	a.addGenerated(root)
 	// Hidden from help and the reference until internal DNS is offered in production; it still runs.
 	child(child(root, "vpcs"), "internal-dns").Hidden = true

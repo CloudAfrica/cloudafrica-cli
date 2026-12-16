@@ -4,7 +4,7 @@ Force a virtual machine off
 
 ### Synopsis
 
-Cuts the VM's power without asking the guest. Writes not yet flushed may be lost.
+Cuts the VM's power without asking the guest. Writes not yet flushed may be lost. While a restart or shut down is waiting for the guest to stop, the force stop is handed to that operation, which is the one waited on; a restart then starts the VM again.
 
 Waits for the operation to finish; --no-wait prints it and returns.
 

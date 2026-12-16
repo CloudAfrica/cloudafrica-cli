@@ -25,10 +25,12 @@ ca [flags]
 * [ca billing](ca_billing.md)	 - Read the balance and accrual, and manage the billing details
 * [ca bucket-keys](ca_bucket-keys.md)	 - Manage object storage access keys
 * [ca buckets](ca_buckets.md)	 - Manage object storage buckets
+* [ca channel](ca_channel.md)	 - Post to and read the agent channel
 * [ca completion](ca_completion.md)	 - Generate the autocompletion script for the specified shell
 * [ca datacenters](ca_datacenters.md)	 - List datacenters and check placement feasibility
 * [ca ips](ca_ips.md)	 - List IP addresses
 * [ca members](ca_members.md)	 - Manage the account's members
+* [ca memory-stores](ca_memory-stores.md)	 - Manage memory stores and their notes
 * [ca operations](ca_operations.md)	 - Inspect and cancel asynchronous operations
 * [ca os-images](ca_os-images.md)	 - List OS images
 * [ca placement-groups](ca_placement-groups.md)	 - Manage placement groups

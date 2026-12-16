@@ -158,6 +158,10 @@ type Server struct {
 type Canned struct {
 	Status int
 	Body   string
+	// Drop closes the connection without an answer.
+	Drop bool
+	// Location is the Location header, when set.
+	Location string
 }
 
 // ClusterToken is the token the fake mints for a cluster.
@@ -538,6 +542,12 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c, ok := s.Canned[r.Method+" "+p]; ok {
+		if c.Drop {
+			panic(http.ErrAbortHandler)
+		}
+		if c.Location != "" {
+			w.Header().Set("Location", c.Location)
+		}
 		status := c.Status
 		if status == 0 {
 			status = 200

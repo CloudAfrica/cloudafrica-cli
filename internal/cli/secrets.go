@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -75,6 +76,61 @@ func tableNote(operationID string, resp []byte) string {
 		return "The PUT must send the signed headers too: -o json lists them."
 	case "getVpcInternalDns", "setVpcInternalDns":
 		return zoneNote(v)
+	}
+	return agentNote(operationID, v)
+}
+
+// quietNote is what the ids --quiet prints leave out; a table prints it too.
+func quietNote(operationID string, resp []byte) string {
+	v := decode(resp)
+	var notes []string
+	switch operationID {
+	case "captureMemory":
+		if field(v, "status") == "DUPLICATE" {
+			notes = append(notes, fmt.Sprintf("Not stored: %s already says nearly the same.", field(v, "id")))
+		}
+	case "recallMemory":
+		if field(v, "keywordOnly") == "true" {
+			notes = append(notes, "Only keywords ranked these: the question could not be embedded.")
+		}
+		if shown, matched := listLen(lookup(v, "hits")), matchedCount(v); matched > shown {
+			notes = append(notes, fmt.Sprintf("Showing %d of %d notes that matched; --max-hits takes up to 50.",
+				shown, matched))
+		}
+	case "readChannelFeed", "readChannelInbox":
+		if id := field(v, "session.clientSession"); id != "" {
+			notes = append(notes, fmt.Sprintf("Registered a new session: pass --client-session %s on later channel commands.", id))
+		}
+		if shown, matched := listLen(lookup(v, "posts")), matchedCount(v); matched > shown {
+			notes = append(notes, fmt.Sprintf("Showing %d of %d posts that matched; --max-posts takes up to 50, "+
+				"and --shown-id leaves out one you have seen.", shown, matched))
+		}
+	}
+	return strings.Join(notes, "\n")
+}
+
+// matchedCount is how many rows matched before the limit, or 0.
+func matchedCount(v any) int {
+	n, _ := strconv.Atoi(field(v, "matched"))
+	return n
+}
+
+// agentNote is tableNote for the channel and memory commands.
+func agentNote(operationID string, v any) string {
+	switch operationID {
+	case "getMemory", "correctMemory":
+		if listLen(lookup(v, "tags"))+listLen(lookup(v, "refs")) > 0 || lookup(v, "attributes") != nil &&
+			format(lookup(v, "attributes"), "tags") != "" {
+			return "Tags, attributes and refs are in -o json."
+		}
+	case "captureMemory":
+		if listLen(lookup(v, "similar")) > 0 {
+			return "Other people's notes come close to this one: -o json lists them."
+		}
+	case "readChannelFeed", "readChannelInbox":
+		if field(v, "session.clientSession") != "" || listLen(lookup(v, "posts")) > 0 {
+			return "`ca channel posts get ID` shows a post's body and refs."
+		}
 	}
 	return ""
 }

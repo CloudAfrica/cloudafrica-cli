@@ -2,6 +2,7 @@ package cli
 
 import (
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ func TestResourceIDPatterns(t *testing.T) {
 		"ssh-key": "sshk", "support-ticket": "tkt", "vip": "vip", "vm": "vm", "vpc": "vpc",
 	}
 	for name := range genResources {
-		if prefixes[name] == "" {
+		if prefixes[name] == "" && name != "memory-store" {
 			t.Errorf("resource %s has no prefix in this test", name)
 		}
 	}
@@ -41,6 +42,20 @@ func TestResourceIDPatterns(t *testing.T) {
 			if re.MatchString(other) {
 				t.Errorf("%s takes %q as an id", name, other)
 			}
+		}
+	}
+}
+
+// A memory store's id is a UUID, not a short id.
+func TestMemoryStoreIDPattern(t *testing.T) {
+	re := regexp.MustCompile(genResources["memory-store"].IDPattern)
+	const id = "0b9f4c1e-7a2d-4e53-9c1a-5f3d8e6b2a40"
+	if !re.MatchString(id) {
+		t.Errorf("refuses %s", id)
+	}
+	for _, other := range []string{"team-notes", id[1:], id + "0", "x" + id, strings.ReplaceAll(id, "-", "")} {
+		if re.MatchString(other) {
+			t.Errorf("takes %q as an id", other)
 		}
 	}
 }

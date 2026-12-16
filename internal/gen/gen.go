@@ -6,6 +6,7 @@ package gen
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -68,6 +69,10 @@ type OpOverlay struct {
 	Positional string                 `json:"positional"`
 	Wait       string                 `json:"wait"`
 	Flags      map[string]FlagOverlay `json:"flags"`
+	// Body declares body flags generation would not make: any field of a body with no properties, or an
+	// array-of-strings property, which is otherwise left to --data. flags: renames or hides them like any
+	// other.
+	Body       map[string]BodyOverlay `json:"body"`
 	AtLeastOne []string               `json:"atLeastOne"`
 	Exclusive  [][]string             `json:"exclusive"`
 	Example    string                 `json:"example"`
@@ -84,6 +89,15 @@ type OpOverlay struct {
 func apiTextHash(op operation) string {
 	sum := sha256.Sum256([]byte(op.Summary + "\n" + op.Description))
 	return hex.EncodeToString(sum[:6])
+}
+
+// BodyOverlay is a declared body field.
+type BodyOverlay struct {
+	// Type is string, integer, boolean, stringList, or object for a field only --data can set.
+	Type     string   `json:"type"`
+	Required bool     `json:"required"`
+	Enum     []string `json:"enum"`
+	Help     string   `json:"help"`
 }
 
 // FlagOverlay renames, scales or hides a query or body field.
@@ -587,7 +601,8 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 	}
 	ok200 := op.Responses["200"]
 	body200 := g.resolve(jsonSchema(ok200.Content))
-	if body200 != nil && strings.HasPrefix(refName(jsonSchema(ok200.Content)), "CursorPage") {
+	if body200 != nil && (strings.HasPrefix(refName(jsonSchema(ok200.Content)), "CursorPage") ||
+		method == "GET" && g.isPage(body200, op)) {
 		c.List = true
 	}
 	if verb == "" {
@@ -701,7 +716,7 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 			return cmdspec.Field{}, false
 		}
 		t := typeOf(rs)
-		if t == "array" && where == "query parameter" {
+		if t == "array" && where != bodyField {
 			if item := g.resolve(rs.Items); item != nil && typeOf(item) == "string" && len(item.Enum) == 0 {
 				t = "stringList"
 			}
@@ -761,6 +776,9 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 			g.fail("%s: query parameter %s is not a scalar", op.OperationID, p.Name)
 		}
 	}
+	if len(oo.Body) > 0 && (op.RequestBody == nil || g.resolve(jsonSchema(op.RequestBody.Content)) == nil) {
+		g.fail("%s: commands.yaml body: the operation has no JSON body", op.OperationID)
+	}
 	if op.RequestBody != nil {
 		c.HasBody = true
 		bs := g.resolve(jsonSchema(op.RequestBody.Content))
@@ -768,8 +786,49 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 			g.fail("%s: the request body is not JSON", op.OperationID)
 		} else {
 			for _, name := range sortedKeys(bs.Properties) {
+				if _, ok := oo.Body[name]; ok {
+					continue
+				}
 				ps := bs.Properties[name]
-				if f, ok := field(name, ps, slices.Contains(bs.Required, name), ps.Description, "body field"); ok {
+				if f, ok := field(name, ps, slices.Contains(bs.Required, name), ps.Description, bodyField); ok {
+					c.Body = append(c.Body, f)
+				} else {
+					c.BodyNested = true
+				}
+			}
+			for _, name := range sortedKeys(oo.Body) {
+				d := oo.Body[name]
+				required, help := d.Required, d.Help
+				if len(bs.Properties) > 0 {
+					if d.Type != "stringList" || !g.isStringArray(bs.Properties[name]) {
+						g.fail("%s: commands.yaml body: %s: only an array of strings can be declared on a typed body",
+							op.OperationID, name)
+						continue
+					}
+					required = required || slices.Contains(bs.Required, name)
+					help = cmp.Or(help, bs.Properties[name].Description)
+				}
+				if len(d.Enum) > 0 && d.Type != "string" {
+					g.fail("%s: commands.yaml body: %s: only a string takes an enum", op.OperationID, name)
+					continue
+				}
+				ds := &schema{Type: d.Type}
+				switch d.Type {
+				case "object":
+					c.BodyNested = true
+					continue
+				case "stringList":
+					ds = &schema{Type: "array", Items: &schema{Type: "string"}}
+				case "string", "integer", "boolean":
+				default:
+					g.fail("%s: commands.yaml body: %s: unknown type %q", op.OperationID, name, d.Type)
+					continue
+				}
+				for _, e := range d.Enum {
+					ds.Enum = append(ds.Enum, e)
+				}
+				if f, ok := field(name, ds, required, help, declaredField); ok {
+					f.Verbatim = d.Type == "stringList"
 					c.Body = append(c.Body, f)
 				} else {
 					c.BodyNested = true
@@ -850,6 +909,37 @@ func (g *generator) build(method, url string, op operation, oo OpOverlay) (cmdsp
 		}
 	}
 	return c, true
+}
+
+// bodyField and declaredField say where a body flag comes from. Only a declared or query field may be
+// an array: a typed body's arrays are left to --data unless body: declares them.
+const (
+	bodyField     = "body field"
+	declaredField = "declared body field"
+)
+
+// isPage is a cursor page under another name: rows in data, a nextCursor, and cursor and limit to page by.
+func (g *generator) isPage(s *schema, op operation) bool {
+	data := g.resolve(s.Properties["data"])
+	if data == nil || typeOf(data) != "array" || s.Properties["nextCursor"] == nil {
+		return false
+	}
+	found := 0
+	for _, p := range op.Parameters {
+		if p.In == "query" && (p.Name == "cursor" || p.Name == "limit") {
+			found++
+		}
+	}
+	return found == 2
+}
+
+func (g *generator) isStringArray(s *schema) bool {
+	a := g.resolve(s)
+	if a == nil || typeOf(a) != "array" {
+		return false
+	}
+	item := g.resolve(a.Items)
+	return item != nil && typeOf(item) == "string" && len(item.Enum) == 0
 }
 
 func firstLine(s string) string {

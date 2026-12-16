@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -105,7 +106,8 @@ func argName(op cmdspec.Op) string {
 		return strings.ToUpper(strings.ReplaceAll(p.Resource, "-", "_"))
 	}
 	if p.Name == "id" {
-		return strings.ToUpper(strings.ReplaceAll(groupNoun(op.Path[:len(op.Path)-1]), "-", "_")) + "_ID"
+		noun := cmdspec.Singular(groupNoun(op.Path[:len(op.Path)-1]))
+		return strings.ToUpper(strings.ReplaceAll(noun, "-", "_")) + "_ID"
 	}
 	return strings.ToUpper(strings.ReplaceAll(kebab(p.Name), "-", "_"))
 }
@@ -358,7 +360,7 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		}
 	}
 	if op.Confirm && !r.yes {
-		if !a.confirm(confirmQuestion(op, targets)) {
+		if !a.confirm(cmp.Or(memoryQuestion(op.OperationID, query, targets), confirmQuestion(op, targets))) {
 			return errors.New("cancelled")
 		}
 	}
@@ -392,8 +394,8 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		if err != nil && cloudafrica.IsSlug(err, "conflict") && conflictHints[op.OperationID] != "" && len(targets) > 0 {
 			return &hintedError{err: err, hint: fmt.Sprintf(conflictHints[op.OperationID], targets[0].given)}
 		}
-		if errors.Is(err, errNotRetried) && len(targets) > 0 {
-			return &hintedError{err: errNotRetried, hint: fmt.Sprintf(unrepeatable[op.OperationID], targets[0].given)}
+		if err != nil && unrepeatable[op.OperationID] != "" {
+			return unsureHint(op.OperationID, err, firstGiven(targets)...)
 		}
 		return err
 	})
@@ -420,12 +422,18 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	if len(targets) > 0 {
 		name = targets[0].given
 	}
+	// A creation that answers with the new resource's address alone.
+	if status == http.StatusCreated && loc != "" && len(bytes.TrimSpace(resp)) == 0 {
+		if resp, err = json.Marshal(map[string]string{"id": loc[strings.LastIndex(loc, "/")+1:]}); err != nil {
+			return err
+		}
+	}
 	if len(bytes.TrimSpace(resp)) == 0 {
 		if err := cmp.Or(missingSecret(op.OperationID, name, resp), missingURL(op.OperationID, resp)); err != nil {
 			return err
 		}
-		if status != http.StatusNoContent && op.Columns != "" {
-			return fmt.Errorf("HTTP %d with an empty body", status)
+		if status != http.StatusNoContent && op.Columns != "" && !bodyOmittedOnReplay[op.OperationID] {
+			return unreadable(op.OperationID, fmt.Errorf("HTTP %d with an empty body", status), targets)
 		}
 		if a.TTY && !a.quiet {
 			fmt.Fprintln(a.Stderr, "Done.")
@@ -433,13 +441,16 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		return nil
 	}
 	if !json.Valid(resp) {
-		return fmt.Errorf("HTTP %d: the response is not JSON", status)
+		return unreadable(op.OperationID, fmt.Errorf("HTTP %d: the response is not JSON", status), targets)
 	}
 	if err := missingURL(op.OperationID, resp); err != nil {
 		return err
 	}
 	if err := printRaw(pr, op.Columns, resp); err != nil {
 		return err
+	}
+	if note := quietNote(op.OperationID, resp); note != "" && (pr.Format == output.Table || pr.Quiet) {
+		fmt.Fprintln(a.Stderr, note)
 	}
 	if note := tableNote(op.OperationID, resp); note != "" && pr.Format == output.Table && !pr.Quiet {
 		fmt.Fprintln(a.Stderr, note)
@@ -602,6 +613,7 @@ func confirmQuestion(op cmdspec.Op, targets []target) string {
 		return t.param.Flag + " " + describe(t)
 	}
 	if op.Positional.Name != "" {
+		noun = cmdspec.Singular(noun)
 		if len(targets) > 1 {
 			return fmt.Sprintf("%s %s %s of %s?", verb, noun, describe(targets[0]), owner(targets[1]))
 		}
@@ -839,12 +851,26 @@ func tableOf(columns string, rows []json.RawMessage) output.Result {
 		v := decode(raw)
 		row := make([]string, len(cs.Columns))
 		for i, c := range cs.Columns {
-			row[i] = format(lookup(v, c.Path), c.Format)
+			row[i] = oneLine(format(lookup(v, c.Path), c.Format))
 		}
 		res.Rows = append(res.Rows, row)
-		res.IDs = append(res.IDs, field(v, idField))
+		// A row with no id (a count, say) adds no blank line to --quiet.
+		if id := field(v, idField); id != "" {
+			res.IDs = append(res.IDs, id)
+		}
 	}
 	return res
+}
+
+// oneLine keeps a cell on its row and stops text another person wrote from driving the terminal:
+// every control character becomes a space.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 func lookup(v any, path string) any {
