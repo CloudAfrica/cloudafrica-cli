@@ -7,7 +7,7 @@ Get one service-account token
 The secret is never returned.
 
 ```
-ca service-tokens get SERVICE_TOKENS_ID [flags]
+ca service-tokens get SERVICE_TOKEN_ID [flags]
 ```
 
 ### Examples

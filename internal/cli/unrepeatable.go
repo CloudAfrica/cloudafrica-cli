@@ -13,6 +13,10 @@ import (
 var unrepeatable = map[string]string{
 	"createVpcReservedIp": "The address may have been reserved anyway; check `ca vpcs reserved-ips list --vpc %[1]s` " +
 		"before trying again.",
+	"captureMemory": "The note may have been stored anyway; check " +
+		"`ca memory-stores records list --memory-store %[1]q --mine` before trying again.",
+	"importMemories": "The notes may have been imported anyway; check " +
+		"`ca memory-stores records list --memory-store %[1]q` before importing again.",
 }
 
 // errNotRetried is a 503 to an unrepeatable write.

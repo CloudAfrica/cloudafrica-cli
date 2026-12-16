@@ -477,6 +477,24 @@ func TestGenerateRefuses(t *testing.T) {
 			overlay: func(o string) string { return o + "  getWidget:\n    wait: self\n" },
 			want:    "getWidget: wait: set on an operation with no 202",
 		},
+		"body override on an operation with no body": {
+			overlay: func(o string) string { return o + "  getJob:\n    body:\n      x: {type: string}\n" },
+			want:    "getJob: commands.yaml body: the operation has no JSON body",
+		},
+		"declared body field on a typed body": {
+			overlay: func(o string) string {
+				return o + "    body:\n      name: {type: string}\n"
+			},
+			want: "createWidget: commands.yaml body: name: only an array of strings can be declared on a typed body",
+		},
+		"declared body field of an unknown type": {
+			doc: untypedBody,
+			overlay: func(o string) string {
+				return strings.Replace(o, "    flags:\n      ramMib: {name: ram-gib, scale: 1024}\n",
+					"    body:\n      x: {type: map}\n", 1)
+			},
+			want: `createWidget: commands.yaml body: x: unknown type "map"`,
+		},
 		"non-scalar query parameter": {
 			doc: func(d map[string]any) {
 				g := at(d, "paths", "/v1/widgets", "get")
@@ -552,6 +570,66 @@ func TestGenerateRefuses(t *testing.T) {
 				t.Errorf("err = %v\nwant %q", err, c.want)
 			}
 		})
+	}
+}
+
+func untypedBody(d map[string]any) {
+	at(d, "components", "schemas")["CreateWidget"] = map[string]any{"type": "object"}
+}
+
+func TestGenerateDeclaredBodyFields(t *testing.T) {
+	d := fixtureDoc()
+	untypedBody(d)
+	o := strings.Replace(fixtureOverlay, "    flags:\n      ramMib: {name: ram-gib, scale: 1024}\n", `    body:
+      name: {type: string, required: true, help: the name}
+      colour: {type: string, enum: [red, blue]}
+      tags: {type: stringList}
+      meta: {type: object}
+    flags:
+      tags: {name: tag}
+`, 1)
+	out, _, err := generate(t, d, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := opByID(t, out, "createWidget")
+	got := map[string]cmdspec.Field{}
+	for _, f := range op.Body {
+		got[f.Flag] = f
+	}
+	if len(got) != 3 || !got["name"].Required || len(got["colour"].Enum) != 2 || !got["tag"].Verbatim ||
+		got["tag"].Name != "tags" || !op.BodyNested {
+		t.Errorf("body %+v, nested %v", op.Body, op.BodyNested)
+	}
+}
+
+// A GET that pages under its own schema name is a list; without cursor and limit it is a get.
+func TestGenerateFindsAPageByItsShape(t *testing.T) {
+	for _, paged := range []bool{true, false} {
+		d := fixtureDoc()
+		schemas := at(d, "components", "schemas")
+		at(d, "components", "schemas", "CursorPageWidget", "properties")["nextCursor"] = map[string]any{"type": "string"}
+		schemas["WidgetPage"] = schemas["CursorPageWidget"]
+		delete(schemas, "CursorPageWidget")
+		get := at(d, "paths", "/v1/widgets", "get")
+		get["responses"] = map[string]any{"200": map[string]any{"content": map[string]any{"application/json": map[string]any{
+			"schema": map[string]any{"$ref": "#/components/schemas/WidgetPage"}}}}}
+		if !paged {
+			get["parameters"] = []any{}
+		}
+		out, _, err := generate(t, d, fixtureOverlay)
+		if !paged {
+			if err == nil || !strings.Contains(err.Error(), `command "widgets get": both`) {
+				t.Errorf("unpaged: err = %v", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if op := opByID(t, out, "listWidgets"); !op.List || op.PageLimit != 50 {
+			t.Errorf("List = %v, PageLimit = %d", op.List, op.PageLimit)
+		}
 	}
 }
 

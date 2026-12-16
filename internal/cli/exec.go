@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -105,7 +106,8 @@ func argName(op cmdspec.Op) string {
 		return strings.ToUpper(strings.ReplaceAll(p.Resource, "-", "_"))
 	}
 	if p.Name == "id" {
-		return strings.ToUpper(strings.ReplaceAll(groupNoun(op.Path[:len(op.Path)-1]), "-", "_")) + "_ID"
+		noun := cmdspec.Singular(groupNoun(op.Path[:len(op.Path)-1]))
+		return strings.ToUpper(strings.ReplaceAll(noun, "-", "_")) + "_ID"
 	}
 	return strings.ToUpper(strings.ReplaceAll(kebab(p.Name), "-", "_"))
 }
@@ -358,7 +360,7 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		}
 	}
 	if op.Confirm && !r.yes {
-		if !a.confirm(confirmQuestion(op, targets)) {
+		if !a.confirm(cmp.Or(memoryQuestion(op.OperationID, query, targets), confirmQuestion(op, targets))) {
 			return errors.New("cancelled")
 		}
 	}
@@ -424,7 +426,7 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		if err := cmp.Or(missingSecret(op.OperationID, name, resp), missingURL(op.OperationID, resp)); err != nil {
 			return err
 		}
-		if status != http.StatusNoContent && op.Columns != "" {
+		if status != http.StatusNoContent && op.Columns != "" && !bodyOmittedOnReplay[op.OperationID] {
 			return fmt.Errorf("HTTP %d with an empty body", status)
 		}
 		if a.TTY && !a.quiet {
@@ -441,7 +443,9 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	if err := printRaw(pr, op.Columns, resp); err != nil {
 		return err
 	}
-	if note := tableNote(op.OperationID, resp); note != "" && pr.Format == output.Table && !pr.Quiet {
+	// --quiet prints only post ids, so a newly registered session is named on stderr there too.
+	registered := op.OperationID == "readChannelInbox" && field(decode(resp), "session.clientSession") != "" && pr.Quiet
+	if note := tableNote(op.OperationID, resp); note != "" && (pr.Format == output.Table && !pr.Quiet || registered) {
 		fmt.Fprintln(a.Stderr, note)
 	}
 	return missingSecret(op.OperationID, name, resp)
@@ -602,6 +606,7 @@ func confirmQuestion(op cmdspec.Op, targets []target) string {
 		return t.param.Flag + " " + describe(t)
 	}
 	if op.Positional.Name != "" {
+		noun = cmdspec.Singular(noun)
 		if len(targets) > 1 {
 			return fmt.Sprintf("%s %s %s of %s?", verb, noun, describe(targets[0]), owner(targets[1]))
 		}
@@ -839,12 +844,26 @@ func tableOf(columns string, rows []json.RawMessage) output.Result {
 		v := decode(raw)
 		row := make([]string, len(cs.Columns))
 		for i, c := range cs.Columns {
-			row[i] = format(lookup(v, c.Path), c.Format)
+			row[i] = oneLine(format(lookup(v, c.Path), c.Format))
 		}
 		res.Rows = append(res.Rows, row)
-		res.IDs = append(res.IDs, field(v, idField))
+		// A row with no id (a count, say) adds no blank line to --quiet.
+		if id := field(v, idField); id != "" {
+			res.IDs = append(res.IDs, id)
+		}
 	}
 	return res
+}
+
+// oneLine keeps a cell on its row and stops text another person wrote from driving the terminal:
+// every control character becomes a space.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 func lookup(v any, path string) any {

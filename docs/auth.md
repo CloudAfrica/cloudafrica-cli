@@ -27,7 +27,8 @@ on Linux), mode 0600. Pick a profile with `--profile`, else `CLOUDAFRICA_PROFILE
 A sign-in asks for every `read:` and `write:` scope `ca` uses except `write:billing`, `read:tokens` and
 `write:tokens`, and for `protected:compute`, `protected:network`, `protected:backup` and
 `protected:s3`. Ask for `protected:team`, `protected:billing`, `write:billing` or the `tokens` scopes
-with `--scope`. `protected:tokens` needs `--no-device`: a device sign-in cannot hold it.
+with `--scope`. `protected:tokens` needs `--no-device`: a device sign-in cannot hold it. A scope for a
+feature your account does not have is not offered on the approval page.
 
 Scopes added with `--scope` are kept, and requested again by every later `ca auth login` on that
 profile. A command that needs a scope the sign-in lacks says which, and how to add it.

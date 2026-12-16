@@ -40,7 +40,7 @@ type Op struct {
 	BodyNested bool
 	// HasBody is true when the operation takes a JSON body.
 	HasBody bool
-	// List is true for a CursorPage list: it follows every page by default.
+	// List is true for a cursor-paged list: it follows every page by default.
 	List bool
 	// Paged is true for a list that takes cursor and limit.
 	Paged bool
@@ -145,6 +145,7 @@ var Sections = []Section{
 	{"compute", "Compute:"},
 	{"networking", "Networking:"},
 	{"storage", "Storage:"},
+	{"agents", "AI agents:"},
 	{"account", "Account:"},
 	{"support", "Support:"},
 	{"cli", "CLI:"},

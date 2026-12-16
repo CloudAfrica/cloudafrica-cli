@@ -599,9 +599,10 @@ func TestUnrepeatableWriteIsNotRetriedOn503(t *testing.T) {
 }
 
 // Every operation whose contract warns that a retry after a 5xx can repeat it
-// is unrepeatable, and every unrepeatable entry names a generated operation.
+// is unrepeatable, and every unrepeatable entry names a generated operation or
+// the hand-written import.
 func TestUnrepeatableCoversEveryOperationThatWarns(t *testing.T) {
-	ops := map[string]bool{}
+	ops := map[string]bool{"importMemories": true}
 	for _, op := range genOps {
 		ops[op.OperationID] = true
 		if strings.Contains(op.Long, "5xx") && unrepeatable[op.OperationID] == "" {
