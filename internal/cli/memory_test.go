@@ -232,11 +232,10 @@ func TestUnsureWritesSayToCheckFirst(t *testing.T) {
 			h := withStore(t, map[string]fakeapi.Canned{"POST " + w.route: c.canned})
 			code := h.run(w.args...)
 			said := h.stderr.String()
-			// net/http itself resends a keyed request whose reused connection closed unanswered.
 			h.fake.Mu.Lock()
 			sent := len(h.fake.WriteURLs)
 			h.fake.Mu.Unlock()
-			if code == ExitOK || sent != 1 && !c.canned.Drop || strings.Contains(said, mayHave) != c.unsure ||
+			if code == ExitOK || sent != 1 || strings.Contains(said, mayHave) != c.unsure ||
 				c.unsure && !strings.Contains(said, w.hint) {
 				t.Errorf("%s, %s: exit %d, sent %d, stderr %s", name, answer, code, sent, said)
 			}
@@ -307,5 +306,20 @@ func TestChannelPostGetShowsTheBody(t *testing.T) {
 	h.mustRun("channel", "posts", "get", "p1", "-o", "table")
 	if !strings.Contains(h.stdout.String(), "the detail") {
 		t.Errorf("stdout %s", h.stdout)
+	}
+}
+
+// The API answers a new store with its address alone.
+func TestMemoryStoreCreateNamesTheNewStore(t *testing.T) {
+	for flag, want := range map[string]string{
+		"-q":     storeID + "\n",
+		"-ojson": "{\n  \"id\": \"" + storeID + "\"\n}\n",
+	} {
+		h := signedIn(t)
+		canned(h, map[string]fakeapi.Canned{"POST /v1/memory-stores": {Status: 201, Location: "/v1/memory-stores/" + storeID}})
+		h.mustRun("memory-stores", "create", "--name", "team-notes", flag)
+		if got := h.stdout.String(); got != want {
+			t.Errorf("%s: stdout %q", flag, got)
+		}
 	}
 }

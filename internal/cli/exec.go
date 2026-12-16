@@ -422,6 +422,12 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	if len(targets) > 0 {
 		name = targets[0].given
 	}
+	// A creation that answers with the new resource's address alone.
+	if status == http.StatusCreated && loc != "" && len(bytes.TrimSpace(resp)) == 0 {
+		if resp, err = json.Marshal(map[string]string{"id": loc[strings.LastIndex(loc, "/")+1:]}); err != nil {
+			return err
+		}
+	}
 	if len(bytes.TrimSpace(resp)) == 0 {
 		if err := cmp.Or(missingSecret(op.OperationID, name, resp), missingURL(op.OperationID, resp)); err != nil {
 			return err

@@ -85,7 +85,11 @@ func (t *singleShotTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	// A refused connection or unknown host sends nothing.
 	var sent atomic.Bool
 	trace := &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }}
-	resp, err := t.base.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
+	once := req.Clone(httptrace.WithClientTrace(req.Context(), trace))
+	// net/http resends a request that has an Idempotency-Key and GetBody when
+	// its reused connection closes unanswered.
+	once.GetBody = nil
+	resp, err := t.base.RoundTrip(once)
 	if err != nil {
 		if sent.Load() {
 			err = &lostReplyError{err}
