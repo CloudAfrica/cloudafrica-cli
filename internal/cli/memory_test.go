@@ -309,7 +309,7 @@ func TestChannelPostGetShowsTheBody(t *testing.T) {
 	}
 }
 
-// The published API gives a new store's 201 no body, only a Location.
+// A 201 with no body, only a Location, still names the new store.
 func TestMemoryStoreCreateNamesTheNewStore(t *testing.T) {
 	for flag, want := range map[string]string{
 		"-q":     storeID + "\n",
@@ -320,6 +320,23 @@ func TestMemoryStoreCreateNamesTheNewStore(t *testing.T) {
 		h.mustRun("memory-stores", "create", "--name", "team-notes", flag)
 		if got := h.stdout.String(); got != want {
 			t.Errorf("%s: stdout %q", flag, got)
+		}
+	}
+}
+
+func TestMemoryStoreCreatePrintsTheNewStore(t *testing.T) {
+	const created = "2026-12-17T04:00:00Z"
+	body := `{"id":"` + storeID + `","name":"team-notes","mode":"PLAIN","defaultStore":false,"createdAt":"` + created + `"}`
+	for flag, want := range map[string]string{
+		"-q":      storeID,
+		"-otable": "ID NAME MODE DEFAULT CREATED " + storeID + " team-notes PLAIN no " + stamp(created),
+	} {
+		h := signedIn(t)
+		canned(h, map[string]fakeapi.Canned{"POST /v1/memory-stores": {Status: 201, Body: body,
+			Location: "/v1/memory-stores/" + storeID}})
+		h.mustRun("memory-stores", "create", "--name", "team-notes", flag)
+		if got := strings.Join(strings.Fields(h.stdout.String()), " "); got != strings.Join(strings.Fields(want), " ") {
+			t.Errorf("%s: stdout %q", flag, h.stdout)
 		}
 	}
 }
