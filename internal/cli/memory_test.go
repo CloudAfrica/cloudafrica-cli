@@ -325,19 +325,18 @@ func TestMemoryStoreCreateNamesTheNewStore(t *testing.T) {
 }
 
 func TestMemoryStoreCreatePrintsTheNewStore(t *testing.T) {
-	body := `{"id":"` + storeID + `","name":"team-notes","mode":"PLAIN","defaultStore":false}`
-	for flag, wants := range map[string][]string{
-		"-q":      {storeID + "\n"},
-		"-otable": {"DEFAULT", "CREATED", "team-notes", storeID},
+	const created = "2026-12-17T04:00:00Z"
+	body := `{"id":"` + storeID + `","name":"team-notes","mode":"PLAIN","defaultStore":false,"createdAt":"` + created + `"}`
+	for flag, want := range map[string]string{
+		"-q":      storeID,
+		"-otable": "ID NAME MODE DEFAULT CREATED " + storeID + " team-notes PLAIN no " + stamp(created),
 	} {
 		h := signedIn(t)
 		canned(h, map[string]fakeapi.Canned{"POST /v1/memory-stores": {Status: 201, Body: body,
 			Location: "/v1/memory-stores/" + storeID}})
 		h.mustRun("memory-stores", "create", "--name", "team-notes", flag)
-		for _, want := range wants {
-			if !strings.Contains(h.stdout.String(), want) {
-				t.Errorf("%s: stdout lacks %q: %s", flag, want, h.stdout)
-			}
+		if got := strings.Join(strings.Fields(h.stdout.String()), " "); got != strings.Join(strings.Fields(want), " ") {
+			t.Errorf("%s: stdout %q", flag, h.stdout)
 		}
 	}
 }
