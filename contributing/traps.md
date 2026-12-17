@@ -53,7 +53,8 @@ Author misses the PR review caught. Check these before opening a PR.
   key; the API refuses to delete the master key, which is the one most likely revealed. Check the
   remedy against the API contract and test it on the case that triggers it (#13). A re-pin can falsify one:
   the API began refusing service accounts on `reveal-secret` while a hint still sent them there, so grep help,
-  hints and docs for each operation whose description changed.
+  hints, docs and test comments for each operation whose description or responses changed (a newly
+  published 201 body left a test saying the create returns none).
 - **Copy no helper by hand.** k8s inlined vm's 202 handling and drifted; reuse or factor it.
 - **A dependency bump checks what the dependency reports.** cloudafrica-go v0.2.0 kept `Version`
   at 0.1.0, so `ca` 0.2.0 printed the wrong SDK; `TestSDKVersionMatchesGoMod` now pins it, and run
