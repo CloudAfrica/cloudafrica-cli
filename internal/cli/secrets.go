@@ -76,6 +76,10 @@ func tableNote(operationID string, resp []byte) string {
 		return "The PUT must send the signed headers too: -o json lists them."
 	case "getVpcInternalDns", "setVpcInternalDns":
 		return zoneNote(v)
+	case "getKubernetesNodeMetric":
+		if field(v, "unavailable") == "true" {
+			return "The series cannot be read now. -o json carries the unavailable flag."
+		}
 	}
 	return agentNote(operationID, v)
 }
