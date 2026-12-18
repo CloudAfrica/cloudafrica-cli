@@ -51,7 +51,12 @@ func (h *run) wake(ctx context.Context) (text string, result error) {
 		if err != nil {
 			return "", err
 		}
-		if s.Ended || s.Delivered >= lineCap || h.Now().Before(s.WakeOff) || !alive() {
+		config, err := LoadConfig(h.ConfigDir)
+		if err != nil {
+			return "", err
+		}
+		// The map can change while the session is idle.
+		if s.Ended || s.Delivered >= lineCap || h.Now().Before(s.WakeOff) || !alive() || !h.sends(config, h.co) {
 			return "", nil
 		}
 		if !s.Registered {

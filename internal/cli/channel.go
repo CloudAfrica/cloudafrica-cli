@@ -38,6 +38,7 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 	for _, g := range guardedGroups {
 		guarded = guarded || top.Name() == g
 	}
+	a.pinnedAccount = ""
 	if !guarded || cmd.Name() == "setup" || cmd.Name() == "hook" || !cmd.Runnable() || cmd.HasSubCommands() {
 		return nil
 	}
@@ -73,7 +74,7 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 	if err := a.sameAccount(acct); err != nil {
 		return usageErr(err)
 	}
-	a.profileFlag = acct.Profile
+	a.profileFlag, a.pinnedAccount = acct.Profile, acct.AccountID
 	return nil
 }
 
@@ -345,7 +346,7 @@ func (a *App) hookCall(acct channelhook.Account) (channelhook.Call, error) {
 		return nil, err
 	}
 	child := *a
-	child.profileFlag = acct.Profile
+	child.profileFlag, child.pinnedAccount = acct.Profile, acct.AccountID
 	child.Getenv = func(k string) string {
 		if k == "CLOUDAFRICA_TOKEN" || k == elevationEnv {
 			return ""

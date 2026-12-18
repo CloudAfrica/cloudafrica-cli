@@ -143,13 +143,13 @@ func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout i
 	if in.AgentID != nil && event != PreTool {
 		return "", nil
 	}
-	ok, err := h.bind(ctx)
-	if err != nil || !ok {
-		return "", err
-	}
 	out := output{event: in.Event}
 	if event == SessionStart || event == Prompt || event == Tool {
 		h.out = &out
+	}
+	ok, err := h.bind(ctx)
+	if err != nil || !ok {
+		return "", err
 	}
 	switch event {
 	case SessionStart:
@@ -190,6 +190,10 @@ func (h *run) bind(ctx context.Context) (bool, error) {
 		if s.Profile == "" {
 			s.Profile, s.AccountID, s.Started = acct.Profile, acct.AccountID, h.Now()
 		}
+		// An event that shows something is proof the session is open again.
+		if h.out != nil {
+			s.Ended = false
+		}
 	})
 	if err != nil || s.Profile != acct.Profile || s.AccountID != acct.AccountID {
 		return false, err
@@ -204,6 +208,8 @@ func (h *run) sends(config Config, co Checkout) bool {
 	a, ok := config.Match(co.Key)
 	return ok && !a.None && a == h.acct
 }
+
+var errEnded = errors.New("channel: the session has ended")
 
 type apiError struct {
 	status int
@@ -283,8 +289,13 @@ func (h *run) register(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(err, h.refused(ctx, err))
 	}
-	_, err = update(ctx, h.dir, func(s *state) { s.Registered, s.Ended, s.Handle = true, false, out.Handle })
-	return err
+	s, err := update(ctx, h.dir, func(s *state) { s.Registered, s.Handle = true, out.Handle })
+	if err != nil || !s.Ended {
+		return err
+	}
+	// The session ended while this registration was on its way, so it goes again.
+	_, _, err = h.call(ctx, http.MethodDelete, "/v1/channel/sessions/"+h.cs, nil)
+	return errors.Join(errEnded, err)
 }
 
 // refused tells the person, once, why the session is not registered: they can act on a refusal, such as by
@@ -496,7 +507,7 @@ func (h *run) tool(ctx context.Context, out *output) error {
 			h.co = co
 		}
 	}
-	return errors.Join(h.inbox(ctx, out, false), h.feed(ctx, out))
+	return errors.Join(h.inbox(ctx, out, false), h.feed(ctx, config, out))
 }
 
 // changed finds files a shell command may have edited: tracked files of the session's checkout that changed
@@ -529,16 +540,21 @@ func (h *run) changed(ctx context.Context, config Config) ([]string, error) {
 		if fi, err := os.Stat(path); err != nil || fi.ModTime().Before(s.Started.Add(-time.Minute)) {
 			continue
 		}
-		if ref, _ := Ref(ctx, h.co.Top, path); ref != "" {
+		if ref, co := Ref(ctx, h.co.Top, path); ref != "" && h.sends(config, co) {
 			refs = append(refs, ref)
 		}
 	}
 	return refs, nil
 }
 
-func (h *run) feed(ctx context.Context, out *output) error {
+// feed sends the files the session touched, less those of a repo that no longer maps to its account.
+func (h *run) feed(ctx context.Context, config Config, out *output) error {
 	due := false
 	s, err := update(ctx, h.dir, func(s *state) {
+		s.Refs = slices.DeleteFunc(s.Refs, func(ref string) bool {
+			key, _, _ := strings.Cut(strings.TrimPrefix(ref, "repo:"), ":")
+			return !h.sends(config, Checkout{Key: key})
+		})
 		// A failed call still uses up the interval.
 		if due = s.Registered && len(s.Refs) > 0 && h.Now().Sub(s.LastFeed) >= feedEvery; due {
 			s.LastFeed = h.Now()

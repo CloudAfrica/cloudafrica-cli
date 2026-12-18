@@ -73,8 +73,11 @@ type App struct {
 
 	// Flags.
 	profileFlag string
-	outputFlag  string
-	quiet       bool
+	// pinnedAccount is the account the repo map gives a channel or memory command; no profile of another one
+	// may serve it.
+	pinnedAccount string
+	outputFlag    string
+	quiet         bool
 }
 
 // session is a resolved credential for one command run.
@@ -173,7 +176,8 @@ func (a *App) session() (*session, error) {
 	if p.IsToken() {
 		return a.tokenProfileSession(name, p)
 	}
-	src := &auth.Source{Store: a.Store, Name: name, HTTP: a.authHTTP(), Endpoint: p.Endpoint}
+	src := &auth.Source{Store: a.Store, Name: name, HTTP: a.authHTTP(), Endpoint: p.Endpoint,
+		AccountID: a.pinnedAccount}
 	c, err := a.newClient(p.Endpoint, src, "")
 	if err != nil {
 		return nil, err

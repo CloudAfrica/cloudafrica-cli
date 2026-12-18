@@ -77,6 +77,8 @@ func (w Watcher) Run(ctx context.Context) error {
 		err := h.post(callCtx, "/v1/channel/actions/wait",
 			map[string]any{"clientSession": cs, "waitSeconds": waitSeconds}, &waited)
 		cancel()
+		// Set before any return, so the session stays with the watcher that took it.
+		replaced = err == nil && waited.Outcome == "replaced"
 		var refused *apiError
 		var pause time.Duration
 		switch {
@@ -96,7 +98,6 @@ func (w Watcher) Run(ctx context.Context) error {
 			}
 			switch waited.Outcome {
 			case "replaced":
-				replaced = true
 				fmt.Fprintln(w.Err, "another watcher took over this session")
 				return nil
 			case "busy":

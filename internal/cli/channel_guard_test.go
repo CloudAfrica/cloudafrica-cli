@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CloudAfrica/cloudafrica-cli/internal/auth"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/channelhook"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/fakeapi"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/profile"
@@ -210,6 +212,10 @@ func TestHookSendsTheFilesAShellCommandChanged(t *testing.T) {
 	write("changed.go", "one")
 	write("moved.go", "a file long enough to be seen as renamed")
 	write("stale.go", "one")
+	if err := os.Mkdir(filepath.Join(dir, "vendor"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write("vendor/theirs.go", "one")
 	git("add", ".")
 	git("commit", "-qm", "start")
 	h.hook("session-start", dir, nil)
@@ -221,6 +227,15 @@ func TestHookSendsTheFilesAShellCommandChanged(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, "stale.go"), old, old); err != nil {
 		t.Fatal(err)
 	}
+	// A repo of another account, started under a directory the checkout already tracks.
+	h.secondAccount()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/other/lib.git"}} {
+		args = append([]string{"-C", filepath.Join(dir, "vendor")}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	write("vendor/theirs.go", "two")
 	h.hook("tool", dir, map[string]any{"tool_name": "Bash"})
 	var got []string
 	refs, _ := h.lastBody("refs").([]any)
@@ -417,5 +432,26 @@ func TestAWakeCountsWhatTheCapHolds(t *testing.T) {
 	h.fake.Once = map[string][]fakeapi.Canned{waitRoute: {{Body: posts(100, 3)}}}
 	if code := h.hook("wake", dir, nil); code != channelhook.WakeExit || !strings.Contains(h.stderr.String(), "2 more") {
 		t.Errorf("exit %d: %s", code, h.stderr)
+	}
+}
+
+// A sign-in during a command, or in another process, must not move it to another account.
+func TestTheSessionOfAMappedRepoIsPinnedToItsAccount(t *testing.T) {
+	h, _ := channel(t)
+	h.mustRun("memory-stores", "list")
+	p, err := h.store.Load("default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.AccountID = "acc-2"
+	if err := h.store.Save("default", p); err != nil {
+		t.Fatal(err)
+	}
+	s, err := h.app.session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.tokens.Token(t.Context()); !errors.Is(err, auth.ErrLoginRequired) {
+		t.Errorf("token for another account: %v", err)
 	}
 }
