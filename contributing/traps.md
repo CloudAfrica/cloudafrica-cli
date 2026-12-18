@@ -195,3 +195,8 @@ Author misses the PR review caught. Check these before opening a PR.
 - **Recovery that creates something looks again after the call.** A lost session was registered again
   with no look at whether it had ended meanwhile, and a watcher that was replaced recorded that only
   on the path where nothing else failed.
+- **A command written to run later names the binary that wrote it.** The channel hooks said `ca`, and
+  an older `ca` first on PATH ran them with no channel commands. Hooks exit 0, so nothing said so.
+- **A test of "same file" needs two paths to one file.** It passed equal strings, so plain string
+  comparison passed it too. Also, do not hide a program by dropping PATH directories: `git` may share
+  one. Give the program under test a name nothing else has (`App.Exe`).
