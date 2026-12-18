@@ -188,3 +188,10 @@ Author misses the PR review caught. Check these before opening a PR.
 - **A test that makes room for a result you cannot explain is hiding a defect.** A dropped write was
   sometimes sent twice, and the test allowed it: `net/http` resends a request that has an
   `Idempotency-Key` and `GetBody`. Require the exact count and find the sender.
+- **A check made at the start is made again where its result is used later.** The channel checked a
+  repo's account once; a cached file list, a long poll, a token refresh, a re-login and a shell scan
+  all sent after the map or the profile could have changed. For each guard, list what sends without
+  passing it.
+- **Recovery that creates something looks again after the call.** A lost session was registered again
+  with no look at whether it had ended meanwhile, and a watcher that was replaced recorded that only
+  on the path where nothing else failed.
