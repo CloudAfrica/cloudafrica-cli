@@ -198,21 +198,30 @@ func (a *App) channelSetup() *cobra.Command {
 	return cmd
 }
 
-// hookExe is ca as the hook entries name it: the bare name when PATH finds it, else the running file.
+// hookExe is what the hook entries run: the plain name when PATH finds this binary under it, else its full
+// path. Another ca found first may have no channel commands, and a hook that fails says nothing. When its
+// own path is unknown, the ca on PATH is used unchecked.
 func (a *App) hookExe() (string, error) {
 	name := a.exe()
-	if _, err := exec.LookPath(name); err == nil {
-		return shell.Quote(name), nil
-	}
 	executable := a.Executable
 	if executable == nil {
 		executable = os.Executable
 	}
-	path, err := executable()
-	if err != nil {
+	path, err := executable() // "" when it fails
+	found, lookErr := exec.LookPath(name)
+	switch {
+	case lookErr == nil && (path == "" || sameFile(found, path)):
+		return shell.Quote(name), nil
+	case path == "":
 		return "", fmt.Errorf("%s is not on PATH, and its own path is unknown: %w", name, err)
 	}
 	return shell.Quote(path), nil
+}
+
+func sameFile(a, b string) bool {
+	x, err1 := os.Stat(a)
+	y, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(x, y)
 }
 
 func (a *App) claudeSettings(flag string) (string, error) {

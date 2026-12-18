@@ -18,6 +18,7 @@ import (
 	"github.com/CloudAfrica/cloudafrica-cli/internal/channelhook"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/fakeapi"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/profile"
+	"github.com/CloudAfrica/cloudafrica-cli/internal/shell"
 )
 
 const problem409 = `{"type":"https://api.example/errors/conflict","title":"Conflict","status":409,` +
@@ -453,5 +454,71 @@ func TestTheSessionOfAMappedRepoIsPinnedToItsAccount(t *testing.T) {
 	}
 	if _, err := s.tokens.Token(t.Context()); !errors.Is(err, auth.ErrLoginRequired) {
 		t.Errorf("token for another account: %v", err)
+	}
+}
+
+func TestTheHooksRunThisBinaryAndNotAnotherOnThePath(t *testing.T) {
+	exe := "ca-hook-test" // no real binary on PATH has this name
+	name := exe
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	file := func() string {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	onPath, other := file(), file()
+	link := filepath.Join(t.TempDir(), name)
+	target := file()
+	linked := os.Symlink(target, link) == nil // Windows may not allow links
+	rest := os.Getenv("PATH")
+	for _, c := range []struct {
+		what, found, own, want string
+	}{
+		{"the file on PATH", onPath, onPath, shell.Quote(exe)},
+		{"another file on PATH", onPath, other, shell.Quote(other)},
+		{"a link on PATH to this file", link, target, shell.Quote(exe)},
+		{"nothing on PATH", "", other, shell.Quote(other)},
+		{"own path unknown", onPath, "", shell.Quote(exe)},
+		{"own path unknown and nothing on PATH", "", "", ""},
+	} {
+		if c.found == link && !linked {
+			continue
+		}
+		path := rest
+		if c.found != "" {
+			path = filepath.Dir(c.found) + string(os.PathListSeparator) + rest
+		}
+		t.Setenv("PATH", path)
+		h, _ := channel(t)
+		h.exe = exe
+		h.executable = func() (string, error) {
+			if c.own == "" {
+				return "", errors.New("unknown")
+			}
+			return c.own, nil
+		}
+		claude := t.TempDir()
+		h.env["CLAUDE_CONFIG_DIR"] = claude
+		code := h.run("channel", "setup")
+		data, err := os.ReadFile(filepath.Join(claude, "settings.json"))
+		if c.want == "" {
+			if code == 0 || err == nil {
+				t.Errorf("%s: exit %d, hooks %s", c.what, code, data)
+			}
+			continue
+		}
+		var settings struct {
+			Hooks map[string][]struct{ Hooks []struct{ Command string } }
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			t.Fatalf("%s: exit %d: %v", c.what, code, err)
+		}
+		if got := settings.Hooks["SessionStart"][0].Hooks[0].Command; !strings.HasPrefix(got, c.want+" channel hook ") {
+			t.Errorf("%s: %s", c.what, got)
+		}
 	}
 }
