@@ -458,39 +458,70 @@ func TestTheSessionOfAMappedRepoIsPinnedToItsAccount(t *testing.T) {
 }
 
 func TestTheHooksRunThisBinaryAndNotAnotherOnThePath(t *testing.T) {
-	bin := t.TempDir()
 	name := "ca"
 	if runtime.GOOS == "windows" {
 		name = "ca.exe"
 	}
-	other := filepath.Join(t.TempDir(), name)
-	for _, file := range []string{filepath.Join(bin, name), other} {
-		if err := os.WriteFile(file, nil, 0o700); err != nil {
+	file := func() string {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, nil, 0o700); err != nil {
 			t.Fatal(err)
 		}
+		return path
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	for own, want := range map[string]string{
-		filepath.Join(bin, name): shell.Quote("ca"),
-		other:                    shell.Quote(other),
+	var without []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			without = append(without, dir)
+		}
+	}
+	onPath, other := file(), file()
+	link := filepath.Join(t.TempDir(), name)
+	target := file()
+	linked := os.Symlink(target, link) == nil // Windows may not allow links
+	for _, c := range []struct {
+		what, found, own, want string
+	}{
+		{"the file on PATH", onPath, onPath, shell.Quote("ca")},
+		{"another file on PATH", onPath, other, shell.Quote(other)},
+		{"a link on PATH to this file", link, target, shell.Quote("ca")},
+		{"nothing on PATH", "", other, shell.Quote(other)},
+		{"own path unknown", onPath, "", shell.Quote("ca")},
+		{"own path unknown and nothing on PATH", "", "", ""},
 	} {
+		if c.found == link && !linked {
+			continue
+		}
+		path := without
+		if c.found != "" {
+			path = append([]string{filepath.Dir(c.found)}, without...)
+		}
+		t.Setenv("PATH", strings.Join(path, string(os.PathListSeparator)))
 		h, _ := channel(t)
-		h.executable = func() (string, error) { return own, nil }
-		h.env["CLAUDE_CONFIG_DIR"] = t.TempDir()
-		h.mustRun("channel", "setup")
-		data, err := os.ReadFile(filepath.Join(h.env["CLAUDE_CONFIG_DIR"], "settings.json"))
-		if err != nil {
-			t.Fatal(err)
+		h.executable = func() (string, error) {
+			if c.own == "" {
+				return "", errors.New("unknown")
+			}
+			return c.own, nil
+		}
+		claude := t.TempDir()
+		h.env["CLAUDE_CONFIG_DIR"] = claude
+		code := h.run("channel", "setup")
+		data, err := os.ReadFile(filepath.Join(claude, "settings.json"))
+		if c.want == "" {
+			if code == 0 || err == nil {
+				t.Errorf("%s: exit %d, hooks %s", c.what, code, data)
+			}
+			continue
 		}
 		var settings struct {
 			Hooks map[string][]struct{ Hooks []struct{ Command string } }
 		}
 		if err := json.Unmarshal(data, &settings); err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: exit %d: %v", c.what, code, err)
 		}
-		got := settings.Hooks["SessionStart"][0].Hooks[0].Command
-		if !strings.HasPrefix(got, want+" channel hook ") {
-			t.Errorf("own binary %s: %s", own, got)
+		if got := settings.Hooks["SessionStart"][0].Hooks[0].Command; !strings.HasPrefix(got, c.want+" channel hook ") {
+			t.Errorf("%s: %s", c.what, got)
 		}
 	}
 }

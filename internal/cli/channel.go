@@ -199,7 +199,8 @@ func (a *App) channelSetup() *cobra.Command {
 }
 
 // hookExe is what the hook entries run: the plain name when PATH finds this binary under it, else its full
-// path. Another ca found first may have no channel commands, and a hook that fails says nothing.
+// path. Another ca found first may have no channel commands, and a hook that fails says nothing. When its
+// own path is unknown, the ca on PATH is used unchecked.
 func (a *App) hookExe() (string, error) {
 	name := a.exe()
 	executable := a.Executable
