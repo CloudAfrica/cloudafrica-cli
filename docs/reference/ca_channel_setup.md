@@ -23,8 +23,8 @@ ca channel setup [flags]
       --mcp-server string   name of the CloudAfrica MCP server in Claude Code (default "cloudafrica")
       --none                set the repo to send nothing
       --repo string         repo to set instead of this checkout's, such as github.com/acme/* 
-      --settings string     Claude Code settings file (default ~/.claude/settings.json)
-      --team string         team this checkout's sessions work as, or account ($CA_CHANNEL_TEAM overrides it)
+      --settings string     Claude Code settings file (default settings.json in $CLAUDE_CONFIG_DIR, else in ~/.claude)
+      --team string         team this checkout's Claude Code sessions work as, or account ($CA_CHANNEL_TEAM overrides it)
 ```
 
 ### Options inherited from parent commands

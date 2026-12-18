@@ -53,7 +53,7 @@ func checkout(t *testing.T, remote string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"init", "-q", "-b", "feature/ca-7-login"}, {"remote", "add", "origin", remote}} {
+	for _, args := range [][]string{{"init", "-q", "-b", "feature/acme-7-login"}, {"remote", "add", "origin", remote}} {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %s", args, out)
 		}
@@ -70,7 +70,7 @@ func channel(t *testing.T) (*harness, string) {
 	h.cacheDir = t.TempDir()
 	h.dir = checkout(t, "git@github.com:acme/app.git")
 	canned(h, map[string]fakeapi.Canned{
-		sessionsRoute:           {Body: `{"handle":"ann~abc123/app-CA-7"}`},
+		sessionsRoute:           {Body: `{"handle":"ann~abc123/app-ACME-7"}`},
 		inboxRoute:              {Body: `{"posts":[],"matched":0}`},
 		feedRoute:               {Body: `{"posts":[],"sessions":[]}`},
 		"GET /v1/memory-stores": {Body: `{"data":[]}`},
@@ -167,7 +167,7 @@ func TestHookSessionStartRegistersAndShowsTheInbox(t *testing.T) {
 	if code := h.hook("session-start", dir, nil); code != ExitOK {
 		t.Fatalf("exit %d, %s", code, h.stderr)
 	}
-	for _, want := range []string{"ann~abc123/app-CA-7", "[ch:01234567] bo · request — is ‹staging› free?",
+	for _, want := range []string{"ann~abc123/app-ACME-7", "[ch:01234567] bo · request — is ‹staging› free?",
 		"request from bo", `trust=\"same-team\"`, "needs your person's say"} {
 		if !strings.Contains(strings.ReplaceAll(h.stdout.String(), `\u003c`, "<"), want) {
 			t.Errorf("output lacks %q: %s", want, h.stdout)
@@ -175,7 +175,7 @@ func TestHookSessionStartRegistersAndShowsTheInbox(t *testing.T) {
 	}
 	reg := h.fake.Bodies[0]
 	if reg["clientSession"] != channelhook.ClientSession("s1") || reg["repo"] != "github.com/acme/app" ||
-		reg["ticket"] != "CA-7" || reg["harness"] != "claude-code" || reg["team"] != nil {
+		reg["ticket"] != "ACME-7" || reg["harness"] != "claude-code" || reg["team"] != nil {
 		t.Errorf("register body %v", reg)
 	}
 	h.env["CA_CHANNEL_TEAM"] = "platform"
@@ -222,7 +222,7 @@ func TestHookStampsChannelCalls(t *testing.T) {
 	}
 	post := call("post", false)
 	if !strings.Contains(post, channelhook.ClientSession("s1")) || strings.Contains(post, "forged") ||
-		!strings.Contains(post, `"ticket":"CA-7"`) || strings.Contains(post, `"permissionDecision"`) {
+		!strings.Contains(post, `"ticket":"ACME-7"`) || strings.Contains(post, `"permissionDecision"`) {
 		t.Errorf("post: %s", post)
 	}
 	for _, tool := range []string{"inbox", "wait"} {
@@ -279,8 +279,14 @@ func TestChannelWatchPrintsPostsAndEndsItsSession(t *testing.T) {
 	if got := h.stdout.String(); got != `{"id":"w1","headline":"a <b>","tier":"same-team"}`+"\n" {
 		t.Errorf("stdout %q", got)
 	}
-	want := []string{sessionsRoute, feedRoute, waitRoute, "DELETE /v1/channel/sessions/cs9"}
-	if h.sent() != strings.Join(want, "\n") {
-		t.Errorf("sent %s", h.sent())
+	// Another watcher took the session over, so it is not ended.
+	if want := []string{sessionsRoute, feedRoute, waitRoute}; h.sent() != strings.Join(want, "\n") ||
+		!strings.Contains(h.stderr.String(), "another watcher") {
+		t.Errorf("sent %s, stderr %s", h.sent(), h.stderr)
+	}
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"busy"}`}
+	h.mustRun("channel", "watch", "--client-session", "cs9")
+	if !strings.HasSuffix(h.sent(), "DELETE /v1/channel/sessions/cs9") {
+		t.Errorf("an interrupted watcher did not end its session: %s", h.sent())
 	}
 }

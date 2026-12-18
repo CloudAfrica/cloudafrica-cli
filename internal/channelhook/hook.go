@@ -101,10 +101,11 @@ type run struct {
 	co   Checkout
 	acct Account
 	call Call
+	out  *output // nil for an event that shows nothing
 }
 
 // Run handles one event read from stdin. It writes the hook's JSON to stdout. A non-empty wake is text that
-// should wake the idle session. An error means nothing was done; the caller must not fail the hook on it.
+// should wake the idle session. The caller must not fail the hook on an error.
 func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout io.Writer) (wake string, err error) {
 	if r.Now == nil {
 		r.Now = time.Now
@@ -128,6 +129,11 @@ func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout i
 	}
 	h := &run{Runner: r, in: in, cs: ClientSession(in.SessionID)}
 	h.dir = filepath.Join(r.CacheDir, "channel", h.cs)
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("session %s: %w", h.cs, err)
+		}
+	}()
 	if event != Wake {
 		var cancel context.CancelFunc
 		// Everything the agent waits on gets two seconds.
@@ -142,6 +148,9 @@ func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout i
 		return "", err
 	}
 	out := output{event: in.Event}
+	if event == SessionStart || event == Prompt || event == Tool {
+		h.out = &out
+	}
 	switch event {
 	case SessionStart:
 		sweep(filepath.Dir(h.dir), r.Now())
@@ -162,14 +171,17 @@ func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout i
 	return "", errors.Join(err, out.write(stdout))
 }
 
-// bind fixes the session to one account: the one the map gives the repo it started in. A repo with no entry,
-// or one mapped to none, sends nothing, and so does a session that has moved to another account's repo.
+// bind fixes the session to one account: the one the map gives the first mapped repo it is seen in. A repo
+// with no entry, or one mapped to none, sends nothing, and so does a session that has moved to another
+// account's repo.
 func (h *run) bind(ctx context.Context) (bool, error) {
 	config, err := LoadConfig(h.ConfigDir)
 	if err != nil {
 		return false, err
 	}
-	h.co = Lookup(ctx, h.in.Cwd)
+	if h.co, err = Lookup(ctx, h.in.Cwd); err != nil {
+		return false, err
+	}
 	acct, ok := config.Match(h.co.Key)
 	if !ok || acct.None {
 		return false, nil
@@ -195,24 +207,23 @@ func (h *run) sends(config Config, co Checkout) bool {
 
 type apiError struct {
 	status int
-	code   string
 	msg    string
 }
 
 func (e *apiError) Error() string {
-	return fmt.Sprintf("channel: HTTP %d %s %s", e.status, e.code, e.msg)
+	return fmt.Sprintf("channel: HTTP %d %s", e.status, e.msg)
 }
 
 func (h *run) post(ctx context.Context, path string, body, into any) error {
 	status, data, err := h.call(ctx, http.MethodPost, path, body)
 	if status >= 300 {
-		var problem struct{ Error, Message, Detail string }
+		var problem struct{ Title, Detail string } // RFC 9457
 		_ = json.Unmarshal(data, &problem)
-		msg := problem.Message
+		msg := problem.Detail
 		if msg == "" {
-			msg = problem.Detail
+			msg = problem.Title
 		}
-		return &apiError{status: status, code: problem.Error, msg: msg}
+		return &apiError{status: status, msg: msg}
 	}
 	if err != nil {
 		return err
@@ -223,10 +234,23 @@ func (h *run) post(ctx context.Context, path string, body, into any) error {
 	return json.Unmarshal(data, into)
 }
 
-// lost is a refusal that says to register the session again.
+// lost is a refusal that says to register the session again: the server does not know it (404), or its team
+// is gone (409).
 func lost(err error) bool {
 	var e *apiError
-	return errors.As(err, &e) && (e.status == http.StatusNotFound || e.code == "team_lost")
+	return errors.As(err, &e) && (e.status == http.StatusNotFound || e.status == http.StatusConflict)
+}
+
+// live posts for the registered session, registering it again once when the server has lost it.
+func (h *run) live(ctx context.Context, path string, body, into any) error {
+	err := h.post(ctx, path, body, into)
+	if !lost(err) {
+		return err
+	}
+	if err := h.register(ctx); err != nil {
+		return err
+	}
+	return h.post(ctx, path, body, into)
 }
 
 var ticketPattern = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([a-z]{2,10}-[0-9]+)`)
@@ -249,18 +273,42 @@ func (h *run) team(co Checkout) string {
 	return config.Teams[co.Top]
 }
 
-func (h *run) register(ctx context.Context) (handle string, err error) {
+func (h *run) register(ctx context.Context) error {
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	var out struct{ Handle string }
-	err = h.post(ctx, "/v1/channel/sessions", compact(map[string]any{"clientSession": h.cs, "team": h.team(h.co),
+	err := h.post(ctx, "/v1/channel/sessions", compact(map[string]any{"clientSession": h.cs, "team": h.team(h.co),
 		"repo": h.co.Key, "ticket": ticket(h.co.Branch), "branch": h.co.Branch, "harness": Harness,
 		"host": host}), &out)
 	if err != nil {
-		return "", err
+		return errors.Join(err, h.refused(ctx, err))
 	}
-	_, err = update(ctx, h.dir, func(s *state) { s.Registered, s.Ended = true, false })
-	return out.Handle, err
+	_, err = update(ctx, h.dir, func(s *state) { s.Registered, s.Ended, s.Handle = true, false, out.Handle })
+	return err
+}
+
+// refused tells the person, once, why the session is not registered: they can act on a refusal, such as by
+// naming a team.
+func (h *run) refused(ctx context.Context, cause error) error {
+	var refusal *apiError
+	if h.out == nil || !errors.As(cause, &refusal) || refusal.status >= 500 {
+		return nil
+	}
+	first := false
+	_, err := update(ctx, h.dir, func(s *state) { first, s.Warned = !s.Warned, true })
+	if err == nil && first {
+		h.out.message = append(h.out.message, "agent channel: could not register this session: "+clean(refusal.msg))
+	}
+	return err
+}
+
+// greet names the session and gives the receiving rules.
+func (h *run) greet(ctx context.Context, out *output) error {
+	s, err := update(ctx, h.dir, func(s *state) { s.Greeted = true })
+	if err == nil {
+		fmt.Fprintf(&out.context, "agent channel: you are %s\n%s\n", clean(s.Handle), Rules)
+	}
+	return err
 }
 
 func compact(m map[string]any) map[string]any {
@@ -294,21 +342,18 @@ func (o *output) write(w io.Writer) error {
 }
 
 func (h *run) sessionStart(ctx context.Context, out *output) error {
-	handle, err := h.register(ctx)
-	if err != nil {
-		var refused *apiError
-		// The person can act on a refusal, such as naming a team; say it once, at the start.
-		if errors.As(err, &refused) && refused.status < 500 {
-			out.message = append(out.message, "agent channel off for this session: "+clean(refused.msg))
-		}
+	if err := h.register(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintf(&out.context, "agent channel: you are %s\n%s\n", clean(handle), Rules)
+	if err := h.greet(ctx, out); err != nil {
+		return err
+	}
 	return h.inbox(ctx, out, true)
 }
 
-// take keeps the posts not yet shown, up to the session's cap, and marks every one of them shown.
-func (h *run) take(ctx context.Context, posts []Post) (taken []Post, held int, err error) {
+// take splits the posts not yet shown into those under the session's cap and those held back by it, and marks
+// every one of them shown.
+func (h *run) take(ctx context.Context, posts []Post) (taken, held []Post, err error) {
 	_, err = update(ctx, h.dir, func(s *state) {
 		for _, p := range posts {
 			if slices.Contains(s.Shown, p.ID) {
@@ -316,7 +361,7 @@ func (h *run) take(ctx context.Context, posts []Post) (taken []Post, held int, e
 			}
 			s.Shown = appendCapped(s.Shown, p.ID)
 			if s.Delivered >= lineCap {
-				held++
+				held = append(held, p)
 				continue
 			}
 			s.Delivered++
@@ -351,7 +396,12 @@ func (h *run) inbox(ctx context.Context, out *output, now bool) error {
 		return err
 	}
 	if !s.Registered {
-		if _, err := h.register(ctx); err != nil {
+		if err := h.register(ctx); err != nil {
+			return err
+		}
+	}
+	if !s.Greeted {
+		if err := h.greet(ctx, out); err != nil {
 			return err
 		}
 	}
@@ -367,13 +417,7 @@ func (h *run) inbox(ctx context.Context, out *output, now bool) error {
 		}
 		return m
 	}
-	err = h.post(ctx, "/v1/channel/actions/inbox", body(), &page)
-	if lost(err) {
-		if _, err = h.register(ctx); err == nil {
-			err = h.post(ctx, "/v1/channel/actions/inbox", body(), &page)
-		}
-	}
-	if err != nil {
+	if err := h.live(ctx, "/v1/channel/actions/inbox", body(), &page); err != nil {
 		return err
 	}
 	taken, held, err := h.take(ctx, page.Posts)
@@ -381,11 +425,31 @@ func (h *run) inbox(ctx context.Context, out *output, now bool) error {
 		return err
 	}
 	out.context.WriteString(messages(taken))
-	if more := page.Matched - len(page.Posts) + held; more > 0 && len(taken) > 0 {
+	if more := page.Matched - len(page.Posts) + len(held); more > 0 && len(taken) > 0 {
 		fmt.Fprintf(&out.context, "%d more — call channel_inbox\n", more)
 	}
 	announce(out, taken)
-	return nil
+	if len(held) == 0 {
+		return nil
+	}
+	return h.capNotice(ctx, out, held)
+}
+
+// capNotice says what the line cap held back: the person hears of every request, and the session is told once
+// that it has reached the cap.
+func (h *run) capNotice(ctx context.Context, out *output, held []Post) error {
+	for _, p := range held {
+		if p.Kind == "request" {
+			out.message = append(out.message, fmt.Sprintf("📨 request from %s held back at the session's line cap: %q",
+				clean(p.Author), clean(p.Headline)))
+		}
+	}
+	first := false
+	_, err := update(ctx, h.dir, func(s *state) { first, s.CapNoticed = !s.CapNoticed, true })
+	if err == nil && first {
+		out.context.WriteString("channel line cap reached: later posts are not shown here — call channel_inbox\n")
+	}
+	return err
 }
 
 var fileTools = []string{"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep"}
@@ -412,7 +476,9 @@ func (h *run) tool(ctx context.Context, out *output) error {
 			}
 		}
 	} else if h.in.ToolName == "Bash" {
-		refs = h.changed(ctx, config)
+		if refs, err = h.changed(ctx, config); err != nil {
+			return err
+		}
 	}
 	s, err := update(ctx, h.dir, func(s *state) {
 		for _, ref := range refs {
@@ -426,7 +492,7 @@ func (h *run) tool(ctx context.Context, out *output) error {
 		return err
 	}
 	if s.Top != "" {
-		if co := Lookup(ctx, s.Top); h.sends(config, co) {
+		if co, err := Lookup(ctx, s.Top); err == nil && h.sends(config, co) {
 			h.co = co
 		}
 	}
@@ -435,7 +501,7 @@ func (h *run) tool(ctx context.Context, out *output) error {
 
 // changed finds files a shell command may have edited: tracked files of the session's checkout that changed
 // since the session started. It runs at most once per feed interval.
-func (h *run) changed(ctx context.Context, config Config) []string {
+func (h *run) changed(ctx context.Context, config Config) ([]string, error) {
 	scan := false
 	s, err := update(ctx, h.dir, func(s *state) {
 		if scan = h.Now().Sub(s.LastScan) >= feedEvery; scan {
@@ -443,10 +509,14 @@ func (h *run) changed(ctx context.Context, config Config) []string {
 		}
 	})
 	if err != nil || !scan || !h.sends(config, h.co) {
-		return nil
+		return nil, err
 	}
 	var refs []string
-	entries := strings.Split(git(ctx, h.co.Top, "status", "--porcelain", "-z", "-uno"), "\x00")
+	status, err := git(ctx, h.co.Top, "status", "--porcelain", "-z", "-uno")
+	if err != nil {
+		return nil, fmt.Errorf("git status in %s: %w", h.co.Top, err)
+	}
+	entries := strings.Split(status, "\x00")
 	for i := 0; i < len(entries) && i < 200 && len(refs) < maxRefs; i++ {
 		e := entries[i]
 		if len(e) < 4 {
@@ -463,7 +533,7 @@ func (h *run) changed(ctx context.Context, config Config) []string {
 			refs = append(refs, ref)
 		}
 	}
-	return refs
+	return refs, nil
 }
 
 func (h *run) feed(ctx context.Context, out *output) error {
@@ -485,7 +555,7 @@ func (h *run) feed(ctx context.Context, out *output) error {
 		Posts    []Post
 		Sessions []Agent
 	}
-	if err := h.post(ctx, "/v1/channel/actions/feed", body, &page); err != nil {
+	if err := h.live(ctx, "/v1/channel/actions/feed", body, &page); err != nil {
 		return err
 	}
 	posts, _, err := h.take(ctx, page.Posts)
@@ -533,7 +603,7 @@ func (h *run) stamp(ctx context.Context, stdout io.Writer) error {
 			return err
 		}
 		if !s.Registered {
-			if _, err := h.register(ctx); err != nil {
+			if err := h.register(ctx); err != nil {
 				return err
 			}
 		}

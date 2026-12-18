@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/CloudAfrica/cloudafrica-cli/internal/channelhook"
+	"github.com/CloudAfrica/cloudafrica-cli/internal/shell"
 )
 
 // guardedGroups are the command groups that send a checkout's work to an account.
@@ -47,7 +49,10 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	co := channelhook.Lookup(cmd.Context(), dir)
+	co, err := channelhook.Lookup(cmd.Context(), dir)
+	if err != nil {
+		return usageErr(fmt.Errorf("%w, so nothing was sent", err))
+	}
 	repo := co.Key
 	if repo == "" {
 		repo = "a directory with no git remote"
@@ -108,13 +113,22 @@ func (a *App) channelSetup() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			co := channelhook.Lookup(cmd.Context(), dir)
-			pattern := repo
-			if pattern == "" {
-				pattern = co.Key
+			co, lookupErr := channelhook.Lookup(cmd.Context(), dir)
+			pattern := co.Key
+			if repo != "" {
+				if pattern, err = channelhook.Pattern(repo); err != nil {
+					return usageErr(err)
+				}
+			} else if lookupErr != nil {
+				return lookupErr
 			}
 			if pattern == "" {
 				return usageErr(errors.New("this directory has no git remote; name the repo with --repo"))
+			}
+			setTeam := cmd.Flags().Changed("team")
+			if _, here := (channelhook.Config{Repos: map[string]channelhook.Account{pattern: {}}}).Match(co.Key); setTeam &&
+				(co.Top == "" || !here) {
+				return usageErr(fmt.Errorf("--team is recorded for a checkout; run this in a checkout of %s", pattern))
 			}
 			entry := channelhook.Account{None: none}
 			if !none {
@@ -139,7 +153,7 @@ func (a *App) channelSetup() *cobra.Command {
 				config.Repos = map[string]channelhook.Account{}
 			}
 			config.Repos[pattern] = entry
-			if cmd.Flags().Changed("team") && co.Top != "" {
+			if setTeam {
 				if config.Teams == nil {
 					config.Teams = map[string]string{}
 				}
@@ -159,25 +173,45 @@ func (a *App) channelSetup() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			exe := a.Exe
-			if exe == "" {
-				exe = "ca"
+			exe, err := a.hookExe()
+			if err != nil {
+				return err
 			}
 			if err := channelhook.Install(path, exe, mcpServer); err != nil {
 				return err
 			}
 			fmt.Fprintf(a.Stdout, "%s uses profile %s. Hooks written to %s; restart Claude Code.\n",
 				pattern, entry.Profile, path)
+			if setTeam && team != "" {
+				fmt.Fprintf(a.Stdout, "%s works as team %s.\n", co.Top, team)
+			}
 			return nil
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&team, "team", "", "team this checkout's sessions work as, or account ($CA_CHANNEL_TEAM overrides it)")
+	f.StringVar(&team, "team", "", "team this checkout's Claude Code sessions work as, or account ($CA_CHANNEL_TEAM overrides it)")
 	f.StringVar(&repo, "repo", "", "repo to set instead of this checkout's, such as github.com/acme/* ")
 	f.BoolVar(&none, "none", false, "set the repo to send nothing")
 	f.StringVar(&mcpServer, "mcp-server", "cloudafrica", "name of the CloudAfrica MCP server in Claude Code")
-	f.StringVar(&settings, "settings", "", "Claude Code settings file (default ~/.claude/settings.json)")
+	f.StringVar(&settings, "settings", "", "Claude Code settings file (default settings.json in $CLAUDE_CONFIG_DIR, else in ~/.claude)")
 	return cmd
+}
+
+// hookExe is ca as the hook entries name it: the bare name when PATH finds it, else the running file.
+func (a *App) hookExe() (string, error) {
+	name := a.exe()
+	if _, err := exec.LookPath(name); err == nil {
+		return shell.Quote(name), nil
+	}
+	executable := a.Executable
+	if executable == nil {
+		executable = os.Executable
+	}
+	path, err := executable()
+	if err != nil {
+		return "", fmt.Errorf("%s is not on PATH, and its own path is unknown: %w", name, err)
+	}
+	return shell.Quote(path), nil
 }
 
 func (a *App) claudeSettings(flag string) (string, error) {
@@ -213,7 +247,10 @@ func (a *App) channelWatch() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			co := channelhook.Lookup(cmd.Context(), dir)
+			co, err := channelhook.Lookup(cmd.Context(), dir)
+			if err != nil {
+				return err
+			}
 			if team == "" {
 				team = strings.TrimSpace(a.Getenv("CA_CHANNEL_TEAM"))
 			}
@@ -274,9 +311,13 @@ func (a *App) channelHook() *cobra.Command {
 		DisableFlagParsing: true,
 		Args:               cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) (result error) {
+			event := ""
+			if len(args) > 0 {
+				event = args[0]
+			}
 			defer func() {
 				if r := recover(); r != nil {
-					a.hookLog(fmt.Errorf("panic: %v", r))
+					a.hookLog(event, fmt.Errorf("panic: %v", r))
 					result = nil
 				}
 			}()
@@ -287,7 +328,7 @@ func (a *App) channelHook() *cobra.Command {
 				Connect: a.hookCall, Sleep: a.HookSleep}
 			wake, err := runner.Run(cmd.Context(), args[0], a.Stdin, a.Stdout)
 			if err != nil {
-				a.hookLog(err)
+				a.hookLog(event, err)
 			}
 			if wake != "" {
 				fmt.Fprint(a.Stderr, wake)
@@ -318,14 +359,15 @@ func (a *App) hookCall(acct channelhook.Account) (channelhook.Call, error) {
 	return caller(s), nil
 }
 
-// hookLog keeps a hook's failures where the person can read them; the file stops growing at 100 KB.
-func (a *App) hookLog(cause error) {
+// hookLog keeps a hook's failures where the person can read them: debug.log, and the one before it, of about
+// 100 KB each.
+func (a *App) hookLog(event string, cause error) {
 	if a.CacheDir == "" {
 		return
 	}
 	path := filepath.Join(a.CacheDir, "channel", "debug.log")
 	if fi, err := os.Stat(path); err == nil && fi.Size() > 100<<10 {
-		return
+		_ = os.Rename(path, path+".1")
 	}
 	if os.MkdirAll(filepath.Dir(path), 0o700) != nil {
 		return
@@ -335,5 +377,5 @@ func (a *App) hookLog(cause error) {
 		return
 	}
 	defer f.Close()
-	fmt.Fprintln(f, cause)
+	fmt.Fprintf(f, "%s %s %v\n", time.Now().UTC().Format(time.RFC3339), event, cause)
 }

@@ -26,7 +26,8 @@ type Watcher struct {
 }
 
 // Run registers, then writes each delivered post as one JSON line until ctx ends, another watcher replaces
-// this one or the API refuses the session. JSON keeps another agent's text inside its own field.
+// this one or the API refuses the session. It ends the session unless another watcher took it over. JSON
+// keeps another agent's text inside its own field.
 func (w Watcher) Run(ctx context.Context) error {
 	h := &run{Runner: Runner{Sleep: w.Sleep}, call: w.Call}
 	cs, _ := w.Session["clientSession"].(string)
@@ -45,7 +46,11 @@ func (w Watcher) Run(ctx context.Context) error {
 		return err
 	}
 	fmt.Fprintf(w.Err, "watching as %s (session %s)\n%s\n", clean(registered.Handle), cs, Rules)
+	replaced := false
 	defer func() {
+		if replaced {
+			return
+		}
 		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
 		if status, _, err := w.Call(end, http.MethodDelete, "/v1/channel/sessions/"+cs, nil); err != nil &&
@@ -91,6 +96,8 @@ func (w Watcher) Run(ctx context.Context) error {
 			}
 			switch waited.Outcome {
 			case "replaced":
+				replaced = true
+				fmt.Fprintln(w.Err, "another watcher took over this session")
 				return nil
 			case "busy":
 				pause = max(busyPause, time.Duration(waited.RetryAfterSeconds)*time.Second)

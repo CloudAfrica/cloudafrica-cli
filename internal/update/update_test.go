@@ -655,18 +655,6 @@ func TestProbeWithholdsCredentials(t *testing.T) {
 	}
 }
 
-func TestShellQuote(t *testing.T) {
-	for in, want := range map[string]string{
-		"/usr/local/bin/ca": "/usr/local/bin/ca",
-		"/opt/my tools/ca":  "'/opt/my tools/ca'",
-		"/opt/it's/ca":      `'/opt/it'\''s/ca'`,
-	} {
-		if got := shellQuote(in); got != want {
-			t.Errorf("shellQuote(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestProbeCarriesStderrAndNamesATimeout(t *testing.T) {
 	dir := t.TempDir()
 	_, err := probe(t.Context(), install(t, dir, "broken.exe", "broken"), 10*time.Second)

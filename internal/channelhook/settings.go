@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,7 +24,8 @@ func entry(exe, event, matcher string, timeout int) map[string]any {
 	shell := fmt.Sprintf("%s%s%s --harness %s", exe, command, event, Harness)
 	hook := map[string]any{"type": "command", "timeout": timeout}
 	if event == Wake {
-		hook["command"] = fmt.Sprintf("%s; [ $? -eq %d ] && exit 2; exit 0", shell, WakeExit)
+		// $PPID is Claude here; ca's own parent is this shell.
+		hook["command"] = fmt.Sprintf("CA_HOOK_PARENT=$PPID %s; [ $? -eq %d ] && exit 2; exit 0", shell, WakeExit)
 		hook["asyncRewake"] = true
 	} else {
 		hook["command"] = shell + " || exit 0"
@@ -49,6 +51,12 @@ func Install(path, exe, mcpServer string) error {
 		d.UseNumber()
 		if err := d.Decode(&settings); err != nil {
 			return fmt.Errorf("%s is not valid JSON, so nothing was changed: %w", path, err)
+		}
+		if _, err := d.Token(); !errors.Is(err, io.EOF) {
+			return fmt.Errorf("%s holds more than one JSON value, so nothing was changed", path)
+		}
+		if settings == nil {
+			settings = map[string]any{}
 		}
 	}
 	hooks, ok := settings["hooks"].(map[string]any)

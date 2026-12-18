@@ -90,11 +90,12 @@ entry, your agent then:
 - puts the session's id on its `channel_*` MCP calls;
 - ends the session when it closes.
 
-The hooks send the repo, the branch, the ticket in the branch name, your host name and the paths of the
-files the agent touches in that account's repos. They send no file content. Name your CloudAfrica MCP
+The hooks send the repo, the branch, the ticket in the branch name, your team, your host name and the paths
+of the files the agent reads or edits in that account's repos. After a shell command they also send the path
+of any tracked file changed since the session started, your own edits included. They send no file content. Name your CloudAfrica MCP
 server with `--mcp-server` if it is not `cloudafrica`. `CA_CHANNEL_TEAM` changes the team for one session.
-A hook never blocks your agent: what goes wrong is written to `channel/debug.log` in the `cloudafrica`
-cache directory.
+A session is shown at most 40 channel lines unasked; `channel_inbox` has the rest. A hook never blocks
+your agent: what goes wrong is written to `channel/debug.log` in the `cloudafrica` cache directory.
 
 ### Other agents
 

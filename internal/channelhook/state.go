@@ -3,6 +3,9 @@ package channelhook
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,8 +15,8 @@ import (
 )
 
 const (
-	maxRefs  = 10 // the server's cap for a session
-	maxShown = 500
+	maxRefs  = 10  // the server's cap for a session
+	maxShown = 200 // the server's cap on shownIds
 )
 
 // state is one Claude session's cache. It holds no secret and no post content.
@@ -22,6 +25,10 @@ type state struct {
 	AccountID  string    `json:"accountId"`
 	Started    time.Time `json:"started"`
 	Registered bool      `json:"registered,omitempty"`
+	Handle     string    `json:"handle,omitempty"`
+	Greeted    bool      `json:"greeted,omitempty"`    // told its handle and the rules
+	Warned     bool      `json:"warned,omitempty"`     // the person told why it is not registered
+	CapNoticed bool      `json:"capNoticed,omitempty"` // told that the line cap holds posts back
 	Ended      bool      `json:"ended,omitempty"`
 	Top        string    `json:"top,omitempty"` // the checkout last edited
 	Refs       []string  `json:"refs,omitempty"`
@@ -58,14 +65,19 @@ func update(ctx context.Context, dir string, fn func(s *state)) (state, error) {
 	}
 	defer release()
 	path := filepath.Join(dir, "state.json")
-	if data, err := os.ReadFile(path); err == nil {
-		// A damaged cache starts over rather than failing every later hook.
-		if json.Unmarshal(data, &s) != nil {
-			s = state{}
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return s, err
+	default:
+		// Starting over would forget the session's account, so a damaged cache sends nothing until it is swept.
+		if err := json.Unmarshal(data, &s); err != nil {
+			return state{}, fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	fn(&s)
-	data, err := json.Marshal(s)
+	data, err = json.Marshal(s)
 	if err != nil {
 		return s, err
 	}

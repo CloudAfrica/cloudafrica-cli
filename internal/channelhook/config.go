@@ -43,6 +43,16 @@ func LoadConfig(dir string) (Config, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", ConfigPath(dir), err)
 	}
+	// Repo keys are lowercase, and the file can be edited by hand. Of two entries that differ in case only,
+	// the one that sends nothing wins.
+	repos := map[string]Account{}
+	for pattern, a := range c.Repos {
+		key := strings.ToLower(pattern)
+		if !repos[key].None {
+			repos[key] = a
+		}
+	}
+	c.Repos = repos
 	return c, nil
 }
 
