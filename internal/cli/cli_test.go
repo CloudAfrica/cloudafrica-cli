@@ -41,6 +41,7 @@ type harness struct {
 	// failStdout makes every write to stdout fail.
 	failStdout bool
 	executable func() (string, error)
+	exe        string
 	goos       string
 	dir        string
 }
@@ -96,6 +97,7 @@ func (h *harness) run(args ...string) int {
 		CacheDir:     h.cacheDir,
 		LoginTimeout: lt,
 		Executable:   h.executable,
+		Exe:          h.exe,
 		GOOS:         cmp.Or(h.goos, "linux"),
 		DeviceWait:   func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
 		ElevatePoll:  10 * time.Millisecond,

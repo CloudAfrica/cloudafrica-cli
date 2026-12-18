@@ -458,9 +458,10 @@ func TestTheSessionOfAMappedRepoIsPinnedToItsAccount(t *testing.T) {
 }
 
 func TestTheHooksRunThisBinaryAndNotAnotherOnThePath(t *testing.T) {
-	name := "ca"
+	exe := "ca-hook-test" // no real binary on PATH has this name
+	name := exe
 	if runtime.GOOS == "windows" {
-		name = "ca.exe"
+		name += ".exe"
 	}
 	file := func() string {
 		path := filepath.Join(t.TempDir(), name)
@@ -469,35 +470,31 @@ func TestTheHooksRunThisBinaryAndNotAnotherOnThePath(t *testing.T) {
 		}
 		return path
 	}
-	var without []string
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			without = append(without, dir)
-		}
-	}
 	onPath, other := file(), file()
 	link := filepath.Join(t.TempDir(), name)
 	target := file()
 	linked := os.Symlink(target, link) == nil // Windows may not allow links
+	rest := os.Getenv("PATH")
 	for _, c := range []struct {
 		what, found, own, want string
 	}{
-		{"the file on PATH", onPath, onPath, shell.Quote("ca")},
+		{"the file on PATH", onPath, onPath, shell.Quote(exe)},
 		{"another file on PATH", onPath, other, shell.Quote(other)},
-		{"a link on PATH to this file", link, target, shell.Quote("ca")},
+		{"a link on PATH to this file", link, target, shell.Quote(exe)},
 		{"nothing on PATH", "", other, shell.Quote(other)},
-		{"own path unknown", onPath, "", shell.Quote("ca")},
+		{"own path unknown", onPath, "", shell.Quote(exe)},
 		{"own path unknown and nothing on PATH", "", "", ""},
 	} {
 		if c.found == link && !linked {
 			continue
 		}
-		path := without
+		path := rest
 		if c.found != "" {
-			path = append([]string{filepath.Dir(c.found)}, without...)
+			path = filepath.Dir(c.found) + string(os.PathListSeparator) + rest
 		}
-		t.Setenv("PATH", strings.Join(path, string(os.PathListSeparator)))
+		t.Setenv("PATH", path)
 		h, _ := channel(t)
+		h.exe = exe
 		h.executable = func() (string, error) {
 			if c.own == "" {
 				return "", errors.New("unknown")
