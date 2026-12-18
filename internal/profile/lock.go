@@ -54,3 +54,21 @@ func (s Store) Lock(ctx context.Context, name string) (func(), error) {
 		delay = min(delay*2, 250*time.Millisecond)
 	}
 }
+
+// TryLockFile takes an advisory lock on path without waiting. The kernel drops it when the holder exits.
+// ok is false when another holder has it.
+func TryLockFile(path string) (release func(), ok bool, err error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, false, err
+	}
+	ok, err = tryLock(f)
+	if err != nil || !ok {
+		_ = f.Close()
+		return nil, false, err
+	}
+	return func() {
+		_ = unlock(f)
+		_ = f.Close()
+	}, true, nil
+}

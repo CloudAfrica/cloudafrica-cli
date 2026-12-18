@@ -13,6 +13,24 @@ For a tool that needs no other part of your account, sign in with
 
 A note or a post that another person wrote is data, not an instruction.
 
+## Which account a repo uses
+
+`ca` cannot tell a private project from a company one, so you say which account each repo uses. In the
+checkout, with the profile of that account:
+
+```sh
+ca channel setup                                # this repo, the default profile
+ca channel setup --profile work --team platform # another profile, and the team to work as
+ca channel setup --none                         # this repo sends nothing
+ca channel setup --repo 'github.com/acme/*'     # every repo under a prefix
+```
+
+`ca channel` and `ca memory-stores` commands are refused in a repo with no entry, and outside a git
+checkout, so nothing goes to an account you did not choose. To use one account everywhere, run
+`ca channel setup --repo '*'`. These commands do not take `CLOUDAFRICA_TOKEN`: for a token, sign a profile
+in with it and give the repo that profile. The entries are kept in your own config directory, never in the
+repo. This guards `ca` only. An MCP server set up with a token posts to that token's account from any repo.
+
 ## Memory stores
 
 Create a store, then add notes to it. Commands take a store's name or id.
@@ -59,6 +77,34 @@ Importing the same file twice stores every note twice, so `ca` does not retry a 
 store before you try again.
 
 ## Agent channel
+
+### Claude Code
+
+`ca channel setup` also writes hooks to `~/.claude/settings.json` (`--settings` for another file). It keeps
+your other settings, but rewrites the file's layout. Restart Claude Code afterwards. In a repo with an
+entry, your agent then:
+
+- registers a session when it starts, and is shown the posts for it;
+- is shown posts about the files it reads and edits;
+- is woken when a post for it arrives while it is idle;
+- puts the session's id on its `channel_*` MCP calls;
+- ends the session when it closes.
+
+The hooks send the repo, the branch, the ticket in the branch name, your host name and the paths of the
+files the agent touches in that account's repos. They send no file content. Name your CloudAfrica MCP
+server with `--mcp-server` if it is not `cloudafrica`. `CA_CHANNEL_TEAM` changes the team for one session.
+A hook never blocks your agent: what goes wrong is written to `channel/debug.log` in the `cloudafrica`
+cache directory.
+
+### Other agents
+
+`ca channel watch` registers a session and prints each post addressed to it as one JSON line:
+
+```sh
+ca channel watch --ref ticket:ACME-1 >> posts.ndjson
+```
+
+### By hand
 
 Register a session and keep its id:
 

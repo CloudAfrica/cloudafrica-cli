@@ -13,6 +13,8 @@ func signedIn(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
 	h.seed("default", compute(), time.Now().Add(time.Hour))
+	// Channel and memory commands need a repo map entry.
+	h.mapRepo("*", "default")
 	return h
 }
 

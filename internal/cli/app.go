@@ -64,6 +64,11 @@ type App struct {
 	// notice's command (nil: os.Executable).
 	Executable func() (string, error)
 
+	// Dir is the working directory ("" means the process's).
+	Dir string
+	// HookSleep pauses the channel's idle watcher (nil: a timer).
+	HookSleep func(ctx context.Context, d time.Duration) error
+
 	stdin *bufio.Reader // shared by every prompt, so none swallows another's answer
 
 	// Flags.
@@ -335,9 +340,11 @@ func (a *App) Root() *cobra.Command {
 	root.SetIn(a.Stdin)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageErr(err) })
 	// Reject a bad --output before a command creates, changes or deletes anything.
-	root.PersistentPreRunE = func(*cobra.Command, []string) error {
-		_, err := a.printer()
-		return err
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if _, err := a.printer(); err != nil {
+			return err
+		}
+		return a.applyRepoMap(cmd)
 	}
 	pf := root.PersistentFlags()
 	pf.StringVar(&a.profileFlag, "profile", "", "profile to use (default $CLOUDAFRICA_PROFILE, then \"default\")")
@@ -353,7 +360,7 @@ func (a *App) Root() *cobra.Command {
 		c.GroupID = "cli"
 		root.AddCommand(c)
 	}
-	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd(), a.serviceTokensCmd(), a.memoryStoresCmd())
+	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd(), a.serviceTokensCmd(), a.memoryStoresCmd(), a.channelCmd())
 	a.addGenerated(root)
 	// Hidden from help and the reference until internal DNS is offered in production; it still runs.
 	child(child(root, "vpcs"), "internal-dns").Hidden = true
@@ -367,6 +374,10 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	err := root.ExecuteContext(ctx)
 	if err == nil {
 		return ExitOK
+	}
+	var hook hookExit
+	if errors.As(err, &hook) {
+		return int(hook)
 	}
 	code := ExitCode(err)
 	fmt.Fprintf(a.Stderr, "Error: %v\n", err)

@@ -42,6 +42,7 @@ type harness struct {
 	failStdout bool
 	executable func() (string, error)
 	goos       string
+	dir        string
 }
 
 type failWriter struct{}
@@ -82,6 +83,8 @@ func (h *harness) run(args ...string) int {
 		stdout = failWriter{}
 	}
 	h.app = &App{
+		Dir:          h.dir,
+		HookSleep:    func(context.Context, time.Duration) error { return context.Canceled },
 		Version:      "0.1.0",
 		Stdout:       stdout,
 		Stderr:       h.stderr,

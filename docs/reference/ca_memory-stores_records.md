@@ -23,6 +23,7 @@ ca memory-stores records [flags]
 ### SEE ALSO
 
 * [ca memory-stores](ca_memory-stores.md)	 - Manage memory stores and their notes
+* [ca memory-stores records confirm](ca_memory-stores_records_confirm.md)	 - Confirm a note is still true
 * [ca memory-stores records create](ca_memory-stores_records_create.md)	 - Store a note
 * [ca memory-stores records delete](ca_memory-stores_records_delete.md)	 - Forget a note
 * [ca memory-stores records erase](ca_memory-stores_records_erase.md)	 - Erase notes by subject or owner
