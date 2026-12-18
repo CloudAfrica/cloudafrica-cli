@@ -12,8 +12,9 @@ import (
 // Each resource's pattern takes its own short ids and nothing else.
 func TestResourceIDPatterns(t *testing.T) {
 	prefixes := map[string]string{
-		"bucket": "bkt", "bucket-key": "bkey", "member": "usr", "placement-group": "pg", "project": "prj",
-		"ssh-key": "sshk", "support-ticket": "tkt", "vip": "vip", "vm": "vm", "vpc": "vpc",
+		"bucket": "bkt", "bucket-key": "bkey", "cluster": "k8s", "member": "usr",
+		"placement-group": "pg", "project": "prj", "ssh-key": "sshk", "support-ticket": "tkt",
+		"vip": "vip", "vm": "vm", "vpc": "vpc",
 	}
 	for name := range genResources {
 		if prefixes[name] == "" && name != "memory-store" {

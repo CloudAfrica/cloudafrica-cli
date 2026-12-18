@@ -366,6 +366,8 @@ func (a *App) Root() *cobra.Command {
 	}
 	root.AddCommand(a.vmCmd(), a.k8sCmd(), a.operationCmd(), a.serviceTokensCmd(), a.memoryStoresCmd(), a.channelCmd())
 	a.addGenerated(root)
+	// Hidden from help and the reference until managed Kubernetes is offered in production; it still runs.
+	child(root, "k8s").Hidden = true
 	// Hidden from help and the reference until internal DNS is offered in production; it still runs.
 	child(child(root, "vpcs"), "internal-dns").Hidden = true
 	return root
