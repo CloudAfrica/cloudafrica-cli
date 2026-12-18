@@ -174,7 +174,7 @@ again can do it twice. Check first: `ca vms get web-01` after a create, `ca buck
 ## In CI
 
 A pipeline signs in with `CLOUDAFRICA_TOKEN`, an API token from the portal, which overrides any
-profile. A token without `protected:` scopes needs no pairing and works until it expires. For protected
+profile (except for `ca channel` and `ca memory-stores` commands, which refuse it). A token without `protected:` scopes needs no pairing and works until it expires. For protected
 actions such as `vms delete`, use a service account with the `protected:` scope, which needs no
 pairing either, or pair a personal token before each run with `ca auth elevate`.
 [Scripts and CI](auth.md#scripts-and-ci) has the steps.

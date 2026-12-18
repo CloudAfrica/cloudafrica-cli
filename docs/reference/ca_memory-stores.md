@@ -30,4 +30,5 @@ ca memory-stores [flags]
 * [ca memory-stores list](ca_memory-stores_list.md)	 - List the account's memory stores
 * [ca memory-stores recall](ca_memory-stores_recall.md)	 - Recall notes
 * [ca memory-stores records](ca_memory-stores_records.md)	 - Manage the notes in a memory store
+* [ca memory-stores reviews](ca_memory-stores_reviews.md)	 - Decide the proposals in a curated memory store
 

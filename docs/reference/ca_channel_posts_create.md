@@ -30,7 +30,7 @@ ca channel posts create [flags]
       --reply-to string         The post you answer, or the claim you release.
       --team string             The team that reads the post, by name, or account. Defaults to your session's team.
       --ticket string           the ticket the post is about
-      --to string               team:<name>, session:<handle> or account. A request takes a session.
+      --to string               team:<name>, session:<handle>, person:<user id from ca members list> or account; a request takes a session
 ```
 
 ### Options inherited from parent commands

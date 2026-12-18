@@ -1,0 +1,292 @@
+package cli
+
+import (
+	"encoding/json"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/CloudAfrica/cloudafrica-cli/internal/channelhook"
+	"github.com/CloudAfrica/cloudafrica-cli/internal/fakeapi"
+)
+
+// mapRepo sets the repo map entry for pattern to profile's account, giving the profile one if it has none.
+func (h *harness) mapRepo(pattern, profileName string) {
+	h.t.Helper()
+	p, err := h.store.Load(profileName)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if p.AccountID == "" {
+		p.AccountID = "acct-" + profileName
+		if err := h.store.Save(profileName, p); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	config, err := channelhook.LoadConfig(h.store.Dir)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if config.Repos == nil {
+		config.Repos = map[string]channelhook.Account{}
+	}
+	config.Repos[pattern] = channelhook.Account{Profile: profileName, AccountID: p.AccountID}
+	if err := config.Save(h.store.Dir); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+const (
+	sessionsRoute = "POST /v1/channel/sessions"
+	inboxRoute    = "POST /v1/channel/actions/inbox"
+	waitRoute     = "POST /v1/channel/actions/wait"
+	feedRoute     = "POST /v1/channel/actions/feed"
+)
+
+// checkout makes a git checkout with the given remote and returns its directory.
+func checkout(t *testing.T, remote string) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q", "-b", "feature/acme-7-login"}, {"remote", "add", "origin", remote}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	return dir
+}
+
+// channel is a signed-in harness whose map sends github.com/acme/* to the default profile.
+func channel(t *testing.T) (*harness, string) {
+	t.Helper()
+	h := newHarness(t)
+	h.seed("default", compute(), time.Now().Add(time.Hour))
+	h.mapRepo("github.com/acme/*", "default")
+	h.cacheDir = t.TempDir()
+	h.dir = checkout(t, "git@github.com:acme/app.git")
+	canned(h, map[string]fakeapi.Canned{
+		sessionsRoute:           {Body: `{"handle":"ann~abc123/app-ACME-7"}`},
+		inboxRoute:              {Body: `{"posts":[],"matched":0}`},
+		feedRoute:               {Body: `{"posts":[],"sessions":[]}`},
+		"GET /v1/memory-stores": {Body: `{"data":[]}`},
+	})
+	return h, h.dir
+}
+
+// hook runs one hook event with the input a Claude session in dir would send.
+func (h *harness) hook(event, dir string, more map[string]any) int {
+	h.t.Helper()
+	in := map[string]any{"session_id": "s1", "cwd": dir, "hook_event_name": "E"}
+	for k, v := range more {
+		in[k] = v
+	}
+	data, err := json.Marshal(in)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.stdin = string(data)
+	return h.run("channel", "hook", event, "--harness", "claude-code")
+}
+
+func (h *harness) sent() string { return strings.Join(h.fake.WriteURLs, "\n") }
+
+func TestARepoWithNoAccountSendsNothing(t *testing.T) {
+	for name, prepare := range map[string]func(h *harness) string{
+		"unmapped": func(h *harness) string { return checkout(t, "git@github.com:me/private.git") },
+		"mapped to none": func(h *harness) string {
+			h.mustRun("channel", "setup", "--repo", "github.com/acme/app", "--none")
+			return h.dir
+		},
+		"map file inside the repo": func(h *harness) string {
+			dir := checkout(t, "git@github.com:me/private.git")
+			c := channelhook.Config{Repos: map[string]channelhook.Account{"*": {Profile: "default", AccountID: "acc-1"}}}
+			if err := c.Save(dir); err != nil {
+				t.Fatal(err)
+			}
+			return dir
+		},
+		"profile signed in elsewhere": func(h *harness) string {
+			p, _ := h.store.Load("default")
+			p.AccountID = "acc-2"
+			if err := h.store.Save("default", p); err != nil {
+				t.Fatal(err)
+			}
+			return h.dir
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := channel(t)
+			dir := prepare(h)
+			if code := h.hook("session-start", dir, nil); code != ExitOK || h.stdout.Len() != 0 {
+				t.Errorf("hook: exit %d, %s", code, h.stdout)
+			}
+			h.dir = dir
+			if code := h.run("memory-stores", "list"); code == ExitOK {
+				t.Error("memory-stores list was not refused")
+			}
+			if code := h.run("channel", "sessions", "create"); code == ExitOK {
+				t.Error("channel sessions create was not refused")
+			}
+			if h.sent() != "" {
+				t.Errorf("sent: %s", h.sent())
+			}
+		})
+	}
+}
+
+func TestARepoUsesItsOwnAccountsToken(t *testing.T) {
+	h, _ := channel(t)
+	other := h.seed("other", compute(), time.Now().Add(time.Hour))
+	other.AccountID = "acc-other"
+	if err := h.store.Save("other", other); err != nil {
+		t.Fatal(err)
+	}
+	h.mapRepo("github.com/other/*", "other")
+	dir := checkout(t, "https://github.com/other/tool.git")
+	h.env["CLOUDAFRICA_TOKEN"] = "cak_env"
+	h.hook("session-start", dir, nil)
+	if len(h.fake.Writes) == 0 {
+		t.Fatalf("nothing sent; %s %s", h.stdout, h.stderr)
+	}
+	for _, r := range h.fake.Writes {
+		if got := r.Header.Get("Authorization"); got != "Bearer "+other.AccessToken {
+			t.Errorf("%s sent %q", r.URL.Path, got)
+		}
+	}
+}
+
+func TestHookSessionStartRegistersAndShowsTheInbox(t *testing.T) {
+	h, dir := channel(t)
+	h.fake.Canned[inboxRoute] = fakeapi.Canned{Body: `{"posts":[{"id":"0123456789","kind":"request","author":"bo",` +
+		`"headline":"is <staging> free?","tier":"same-team"}],"matched":1}`}
+	if code := h.hook("session-start", dir, nil); code != ExitOK {
+		t.Fatalf("exit %d, %s", code, h.stderr)
+	}
+	for _, want := range []string{"ann~abc123/app-ACME-7", "[ch:01234567] bo · request — is ‹staging› free?",
+		"request from bo", `trust=\"same-team\"`, "needs your person's say"} {
+		if !strings.Contains(strings.ReplaceAll(h.stdout.String(), `\u003c`, "<"), want) {
+			t.Errorf("output lacks %q: %s", want, h.stdout)
+		}
+	}
+	reg := h.fake.Bodies[0]
+	if reg["clientSession"] != channelhook.ClientSession("s1") || reg["repo"] != "github.com/acme/app" ||
+		reg["ticket"] != "ACME-7" || reg["harness"] != "claude-code" || reg["team"] != nil {
+		t.Errorf("register body %v", reg)
+	}
+	h.env["CA_CHANNEL_TEAM"] = "platform"
+	h.hook("session-start", dir, nil)
+	if got := h.fake.Bodies[len(h.fake.Bodies)-2]["team"]; got != "platform" {
+		t.Errorf("CA_CHANNEL_TEAM not sent: %v", got)
+	}
+	if h.stdout.Len() == 0 || strings.Contains(h.stdout.String(), "bo · request") {
+		t.Errorf("a shown post came back: %s", h.stdout)
+	}
+}
+
+func TestHookReadsTheFeedForTouchedFiles(t *testing.T) {
+	h, dir := channel(t)
+	private := checkout(t, "git@github.com:me/private.git")
+	h.hook("session-start", dir, nil)
+	h.hook("tool", dir, map[string]any{"tool_name": "Edit",
+		"tool_input": map[string]any{"file_path": filepath.Join(private, "secret/plan.go")}})
+	h.hook("tool", dir, map[string]any{"tool_name": "Edit",
+		"tool_input": map[string]any{"file_path": "src/login.go"}})
+	var refs []any
+	for _, b := range h.fake.Bodies {
+		if r, ok := b["refs"].([]any); ok {
+			refs = r
+		}
+	}
+	if len(refs) != 1 || refs[0] != "repo:github.com/acme/app:src/login.go" {
+		t.Errorf("feed refs %v; sent %s", refs, h.sent())
+	}
+}
+
+func TestHookStampsChannelCalls(t *testing.T) {
+	h, dir := channel(t)
+	call := func(tool string, sub bool) string {
+		more := map[string]any{"tool_name": "mcp__cloudafrica__channel_" + tool,
+			"tool_input": map[string]any{"headline": "x", "clientSession": "forged"}}
+		if sub {
+			more["agent_id"] = "a1"
+		}
+		if code := h.hook("pre-tool", dir, more); code != ExitOK {
+			t.Fatalf("exit %d", code)
+		}
+		return h.stdout.String()
+	}
+	post := call("post", false)
+	if !strings.Contains(post, channelhook.ClientSession("s1")) || strings.Contains(post, "forged") ||
+		!strings.Contains(post, `"ticket":"ACME-7"`) || strings.Contains(post, `"permissionDecision"`) {
+		t.Errorf("post: %s", post)
+	}
+	for _, tool := range []string{"inbox", "wait"} {
+		if got := call(tool, true); !strings.Contains(got, `"deny"`) {
+			t.Errorf("subagent %s: %s", tool, got)
+		}
+	}
+	if got := call("post", true); strings.Contains(got, `"deny"`) {
+		t.Errorf("a subagent may post: %s", got)
+	}
+}
+
+func TestHookWakesTheIdleSession(t *testing.T) {
+	h, dir := channel(t)
+	h.hook("session-start", dir, nil)
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[{"id":"w1","kind":"note","author":"bo",` +
+		`"headline":"deploy done","tier":"same-team"}],"outcome":"delivered"}`}
+	if code := h.hook("wake", dir, nil); code != channelhook.WakeExit || !strings.Contains(h.stderr.String(), "deploy done") ||
+		h.stdout.Len() != 0 {
+		t.Errorf("exit %d, stdout %s, stderr %s", code, h.stdout, h.stderr)
+	}
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"replaced"}`}
+	if code := h.hook("wake", dir, nil); code != ExitOK || h.stderr.Len() != 0 {
+		t.Errorf("replaced: exit %d, %s", code, h.stderr)
+	}
+	h.hook("session-end", dir, nil)
+	before := len(h.fake.Writes)
+	if code := h.hook("wake", dir, nil); code != ExitOK || len(h.fake.Writes) != before {
+		t.Errorf("an ended session still waits: exit %d, %s", code, h.sent())
+	}
+}
+
+func TestHookNeverFails(t *testing.T) {
+	h, dir := channel(t)
+	h.fake.Canned[sessionsRoute] = fakeapi.Canned{Status: 500, Body: "boom"}
+	for _, args := range [][]string{{"session-start", "--harness", "claude-code"}, {"nonsense", "--harness", "claude-code"},
+		{"prompt", "--bogus"}, {}} {
+		h.stdin = `{"session_id":"s1","cwd":` + strconv.Quote(dir) + `}`
+		if code := h.run(append([]string{"channel", "hook"}, args...)...); code != ExitOK {
+			t.Errorf("%v: exit %d, %s", args, code, h.stderr)
+		}
+	}
+	h.stdin = "not json"
+	if code := h.run("channel", "hook", "prompt", "--harness", "claude-code"); code != ExitOK {
+		t.Errorf("bad input: exit %d", code)
+	}
+}
+
+func TestChannelWatchPrintsPostsAndEndsItsSession(t *testing.T) {
+	h, _ := channel(t)
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[{"id":"w1","headline":"a <b>","tier":"same-team"}],` +
+		`"outcome":"replaced"}`}
+	h.mustRun("channel", "watch", "--ref", "ticket:ACME-1", "--client-session", "cs9")
+	if got := h.stdout.String(); got != `{"id":"w1","headline":"a <b>","tier":"same-team"}`+"\n" {
+		t.Errorf("stdout %q", got)
+	}
+	// Another watcher took the session over, so it is not ended.
+	if want := []string{sessionsRoute, feedRoute, waitRoute}; h.sent() != strings.Join(want, "\n") ||
+		!strings.Contains(h.stderr.String(), "another watcher") {
+		t.Errorf("sent %s, stderr %s", h.sent(), h.stderr)
+	}
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"busy"}`}
+	h.mustRun("channel", "watch", "--client-session", "cs9")
+	if !strings.HasSuffix(h.sent(), "DELETE /v1/channel/sessions/cs9") {
+		t.Errorf("an interrupted watcher did not end its session: %s", h.sent())
+	}
+}

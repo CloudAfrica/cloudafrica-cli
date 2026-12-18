@@ -25,7 +25,7 @@ Every command follows these, and every command has `--help`.
   `--limit N --cursor <next>`.
 - **Output** is a table on a terminal and JSON otherwise; `-o table`, `-o json` or `-o yaml` chooses one, and `-q` prints ids only (the
   secret key for `bucket-keys create` and `reveal-secret`; `service-tokens create` ignores `-o` and `-q`
-  and always prints just the secret; `memory-stores export` always writes NDJSON and refuses both). JSON and YAML are the API's response as
+  and always prints just the secret; `memory-stores export` and `channel watch` always write NDJSON and refuse both). JSON and YAML are the API's response as
   returned, with three exceptions. A list followed across pages prints its rows as one array (`--limit`
   prints the page as returned). A command that starts an operation prints the finished operation, or
   with `--no-wait` just `{"operationId": "..."}`. A creation answered with the new resource's address and no

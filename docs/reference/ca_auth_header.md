@@ -4,7 +4,7 @@ Print an Authorization header, for a tool that fetches one from a command
 
 ### Synopsis
 
-Print the selected profile's Authorization header as a JSON object on stdout, for a tool that runs a command to get its request headers (such as Claude Code's headersHelper). An access token that is about to expire is refreshed first. It never prompts and never opens a browser. When the session has ended, it prints nothing on stdout, names `ca auth login` on stderr and exits 4. CLOUDAFRICA_TOKEN, when set, is printed instead of a profile, as for every other command.
+Print the selected profile's Authorization header as a JSON object on stdout, for a tool that runs a command to get its request headers (such as Claude Code's headersHelper). An access token that is about to expire is refreshed first. It never prompts and never opens a browser. When the session has ended, it prints nothing on stdout, names `ca auth login` on stderr and exits 4. CLOUDAFRICA_TOKEN, when set, is printed instead of a profile.
 
 The header is a bearer credential: keep it out of logs and files.
 

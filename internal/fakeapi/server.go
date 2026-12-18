@@ -130,6 +130,8 @@ type Server struct {
 	PlacementGroups  []map[string]any
 	// Canned answers "METHOD path" ahead of every other /v1 route.
 	Canned map[string]Canned
+	// Once answers "METHOD path" in turn, ahead of Canned.
+	Once map[string][]Canned
 	// Require maps a path prefix to the scope it needs; a request that holds
 	// it and matches no route answers 200 {}.
 	Require map[string]string
@@ -541,7 +543,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		insufficientScope(w, need)
 		return
 	}
-	if c, ok := s.Canned[r.Method+" "+p]; ok {
+	c, ok := s.Canned[r.Method+" "+p]
+	if queue := s.Once[r.Method+" "+p]; len(queue) > 0 {
+		c, ok, s.Once[r.Method+" "+p] = queue[0], true, queue[1:]
+	}
+	if ok {
 		if c.Drop {
 			panic(http.ErrAbortHandler)
 		}

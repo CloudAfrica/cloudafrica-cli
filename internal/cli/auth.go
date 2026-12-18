@@ -178,7 +178,7 @@ func (a *App) authCmd() *cobra.Command {
 			"a command to get its request headers (such as Claude Code's headersHelper). An access token that " +
 			"is about to expire is refreshed first. It never prompts and never opens a browser. When the " +
 			"session has ended, it prints nothing on stdout, names `ca auth login` on stderr and exits 4. " +
-			"CLOUDAFRICA_TOKEN, when set, is printed instead of a profile, as for every other command.\n\n" +
+			"CLOUDAFRICA_TOKEN, when set, is printed instead of a profile.\n\n" +
 			"The header is a bearer credential: keep it out of logs and files.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return a.authHeader(cmd.Context()) },
@@ -714,7 +714,7 @@ func (a *App) authStatus() error {
 		}
 		elevation := strings.TrimSpace(a.Getenv(elevationEnv)) != ""
 		v := map[string]any{"credential": "CLOUDAFRICA_TOKEN", "endpoint": ep, "elevation": elevation}
-		rows := [][]string{{"Credential", "CLOUDAFRICA_TOKEN (overrides every profile)"}}
+		rows := [][]string{{"Credential", "CLOUDAFRICA_TOKEN (overrides profiles; channel and memory-stores refuse it)"}}
 		if ep != DefaultEndpoint {
 			rows = append(rows, []string{"Endpoint", ep})
 		}

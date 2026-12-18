@@ -4,9 +4,9 @@
 
 | Variable | Effect |
 |---|---|
-| `CLOUDAFRICA_TOKEN` | An API token from the portal, personal or service account. Overrides any profile; see [Scripts and CI](auth.md#scripts-and-ci). |
+| `CLOUDAFRICA_TOKEN` | An API token from the portal, personal or service account. Overrides any profile, except that `ca channel` and `ca memory-stores` commands refuse it; see [Scripts and CI](auth.md#scripts-and-ci). |
 | `CLOUDAFRICA_ELEVATION` | The pairing secret `ca auth elevate` prints, sent with every request so a personal token may use protected actions. A service account does not need it. |
-| `CLOUDAFRICA_PROFILE` | The profile to use when `--profile` is not given (default `default`). |
+| `CLOUDAFRICA_PROFILE` | The profile to use when `--profile` is not given (default `default`). `ca channel` and `ca memory-stores` commands use [the profile the repo is set to](ai-agents.md#which-account-a-repo-uses). |
 | `CLOUDAFRICA_ENDPOINT` | Another API endpoint; https, or http to a loopback address. A profile works only against the endpoint it signed in to. |
 
 ## The install scripts

@@ -4,7 +4,7 @@ Correct a note
 
 ### Synopsis
 
-Replaces the content of a note, and its visibility if given. Only the note's owner may correct it. The old content is not kept.
+Replaces the content of a note, and its visibility if given. The note's owner corrects it at once, and the old content is not kept. In a curated store, correcting another owner's shared note, or a convention as a store admin, only makes a proposal.
 
 ```
 ca memory-stores records update RECORD_ID [flags]

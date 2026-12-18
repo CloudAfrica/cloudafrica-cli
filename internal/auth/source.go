@@ -48,6 +48,9 @@ type Source struct {
 	// after a sign-in to another endpoint is refused rather than refreshed
 	// against this one's token endpoint.
 	Endpoint string
+	// AccountID, when set, is the account this source serves; a profile reloaded after a sign-in to another
+	// account is refused.
+	AccountID string
 
 	mu   sync.Mutex
 	cur  *profile.Profile
@@ -75,7 +78,10 @@ func (s *Source) fresh(p *profile.Profile) bool {
 	return s.now().Add(margin).Before(p.Expiry)
 }
 
-func (s *Source) checkEndpoint(p *profile.Profile) error {
+func (s *Source) checkProfile(p *profile.Profile) error {
+	if s.AccountID != "" && p.AccountID != s.AccountID {
+		return &LoginRequiredError{Profile: s.Name, Reason: fmt.Sprintf("profile %q is now signed in to another account", s.Name)}
+	}
 	if s.Endpoint == "" {
 		return nil
 	}
@@ -114,7 +120,7 @@ func (s *Source) Token(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := s.checkEndpoint(p); err != nil {
+		if err := s.checkProfile(p); err != nil {
 			return "", err
 		}
 		s.cur = p
@@ -137,7 +143,7 @@ func (s *Source) Token(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := s.checkEndpoint(p); err != nil {
+	if err := s.checkProfile(p); err != nil {
 		return "", err
 	}
 	if s.fresh(p) {
