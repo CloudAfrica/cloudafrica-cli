@@ -18,6 +18,7 @@ import (
 	"github.com/CloudAfrica/cloudafrica-cli/internal/channelhook"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/fakeapi"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/profile"
+	"github.com/CloudAfrica/cloudafrica-cli/internal/shell"
 )
 
 const problem409 = `{"type":"https://api.example/errors/conflict","title":"Conflict","status":409,` +
@@ -453,5 +454,43 @@ func TestTheSessionOfAMappedRepoIsPinnedToItsAccount(t *testing.T) {
 	}
 	if _, err := s.tokens.Token(t.Context()); !errors.Is(err, auth.ErrLoginRequired) {
 		t.Errorf("token for another account: %v", err)
+	}
+}
+
+func TestTheHooksRunThisBinaryAndNotAnotherOnThePath(t *testing.T) {
+	bin := t.TempDir()
+	name := "ca"
+	if runtime.GOOS == "windows" {
+		name = "ca.exe"
+	}
+	other := filepath.Join(t.TempDir(), name)
+	for _, file := range []string{filepath.Join(bin, name), other} {
+		if err := os.WriteFile(file, nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for own, want := range map[string]string{
+		filepath.Join(bin, name): shell.Quote("ca"),
+		other:                    shell.Quote(other),
+	} {
+		h, _ := channel(t)
+		h.executable = func() (string, error) { return own, nil }
+		h.env["CLAUDE_CONFIG_DIR"] = t.TempDir()
+		h.mustRun("channel", "setup")
+		data, err := os.ReadFile(filepath.Join(h.env["CLAUDE_CONFIG_DIR"], "settings.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings struct {
+			Hooks map[string][]struct{ Hooks []struct{ Command string } }
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			t.Fatal(err)
+		}
+		got := settings.Hooks["SessionStart"][0].Hooks[0].Command
+		if !strings.HasPrefix(got, want+" channel hook ") {
+			t.Errorf("own binary %s: %s", own, got)
+		}
 	}
 }
