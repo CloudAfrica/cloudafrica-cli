@@ -626,6 +626,13 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, row)
 		}
 		page(w, r, rows)
+	case p == "/v1/kubernetes/clusters" && r.Method == http.MethodPost:
+		if !g.Has("write:compute") {
+			insufficientScope(w, "write:compute")
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"id": "k-new", "name": "new-cluster", "state": "PROVISIONING", "workers": 3})
 	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.HasSuffix(p, "/actions/upgrade-workers"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/kubernetes/clusters/"), "/actions/upgrade-workers")
 		switch {
@@ -641,6 +648,62 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		default:
 			s.accept(w, "op/upgrade-"+id)
 		}
+	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && r.Method == http.MethodDelete:
+		id := strings.TrimPrefix(p, "/v1/kubernetes/clusters/")
+		switch {
+		case !g.Has("protected:compute"):
+			insufficientScope(w, "protected:compute")
+		case s.unpaired(g):
+			problem(w, 403, "not-paired", "Client not paired", nil)
+		default:
+			s.accept(w, "op/delete-"+id)
+		}
+	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.HasSuffix(p, "/actions/scale"):
+		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/kubernetes/clusters/"), "/actions/scale")
+		if !g.Has("write:compute") {
+			insufficientScope(w, "write:compute")
+			return
+		}
+		s.accept(w, "op/scale-"+id)
+	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.HasSuffix(p, "/actions/resize"):
+		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/kubernetes/clusters/"), "/actions/resize")
+		switch {
+		case !g.Has("protected:compute"):
+			insufficientScope(w, "protected:compute")
+		case s.unpaired(g):
+			problem(w, 403, "not-paired", "Client not paired", nil)
+		default:
+			s.accept(w, "op/resize-"+id)
+		}
+	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.HasSuffix(p, "/actions/grow-storage"):
+		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/kubernetes/clusters/"), "/actions/grow-storage")
+		switch {
+		case !g.Has("protected:compute"):
+			insufficientScope(w, "protected:compute")
+		case s.unpaired(g):
+			problem(w, 403, "not-paired", "Client not paired", nil)
+		default:
+			s.accept(w, "op/grow-storage-"+id)
+		}
+	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.HasSuffix(p, "/actions/restart-nodes"):
+		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/kubernetes/clusters/"), "/actions/restart-nodes")
+		switch {
+		case !g.Has("protected:compute"):
+			insufficientScope(w, "protected:compute")
+		case s.unpaired(g):
+			problem(w, 403, "not-paired", "Client not paired", nil)
+		default:
+			s.accept(w, "op/restart-nodes-"+id)
+		}
+	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.Contains(p, "/nodes/") && strings.Contains(p, "/metrics/"):
+		metric := p[strings.LastIndex(p, "/metrics/")+len("/metrics/"):]
+		if metric == "memory" {
+			writeJSON(w, 200, map[string]any{"points": []map[string]any{}, "unavailable": true})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"points": []map[string]any{
+			{"epochSec": 1700000000, "value": 12.5},
+			{"epochSec": 1700000060, "value": 13.0}}})
 	case strings.HasPrefix(p, "/v1/kubernetes/clusters/") && strings.HasSuffix(p, "/token") && r.Method == http.MethodPost:
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/v1/kubernetes/clusters/"), "/token")
 		s.TokenIdemKeys = append(s.TokenIdemKeys, r.Header.Get("Idempotency-Key"))

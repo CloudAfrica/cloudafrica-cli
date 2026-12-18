@@ -8,6 +8,8 @@ nouns:
   kubernetes: k8s
 
 groups:
+  # The hand-written group's text wins; addGenerated copies this over it.
+  k8s: Manage Kubernetes clusters
   channel: Post to and read the agent channel
   channel agents: See the live channel sessions
   channel posts: Write and read posts
@@ -86,10 +88,15 @@ sections:
   memory-stores: agents
   channel: agents
   operations: cli
+  # The k8s group stays hidden until managed Kubernetes is offered in production (the hand-written
+  # commands set Hidden in k8s.go); it needs a section because it is a generated top-level group.
+  k8s: compute
 
 # A group answers to its singular too, so a v0.9.0 name still runs; these replace that default
 # where the singular was never a command name.
 aliases:
+  # k8s already answers to the hand-written group's own alias "kubernetes"; a singular default would add "k8".
+  k8s: []
   channel agents: []
   channel posts: []
   channel sessions: []
@@ -109,6 +116,8 @@ resources:
   vm: {noun: VM, list: /v1/vms, match: name, idPattern: '^vm_[2-9a-km-z]{10}$'}
   vpc: {noun: VPC, list: /v1/vpcs, match: name, idPattern: '^vpc_[2-9a-km-z]{10}$'}
   vip: {noun: VIP, list: /v1/vips, match: name, idPattern: '^vip_[2-9a-km-z]{10}$'}
+  # Cluster ids are long; no idPattern, so every value is looked up in the list.
+  cluster: {noun: cluster, list: /v1/kubernetes/clusters, match: name}
   ssh-key: {noun: SSH key, list: /v1/ssh-keys, match: name, idPattern: '^sshk_[2-9a-km-z]{10}$'}
   placement-group: {noun: placement group, list: /v1/placement-groups, match: name, idPattern: '^pg_[2-9a-km-z]{10}$'}
   bucket: {noun: bucket, list: /v1/buckets, match: name, idPattern: '^bkt_[2-9a-km-z]{10}$'}
@@ -137,6 +146,8 @@ params:
   /v1/support/tickets/{id}: {resource: support-ticket, help: "the ticket's reference number or id"}
   /v1/memory-stores/{store}: {resource: memory-store, help: "the memory store's name or id"}
   /v1/memory-stores/{store}/records/{id}: {help: "the note's id (ca memory-stores records list shows it)"}
+  /v1/kubernetes/clusters/{id}: {resource: cluster, help: "the cluster's id or name (ca k8s list shows them)"}
+  /v1/kubernetes/clusters/{id}/nodes/{vmId}: {help: "the worker's id (ca k8s get shows it)"}
   /v1/channel/posts/{id}: {help: "the post's id or the start of it"}
   /v1/channel/sessions/{clientSession}: {help: "the session's id"}
 
@@ -152,9 +163,10 @@ handwritten:
   importMemories: memory-stores import
 
 exclude:
-  - {prefix: /v1/kubernetes, reason: k8s lifecycle and node metrics are deferred}
   - {prefix: /v1/ai, reason: AI sandboxes are their own product}
   - {prefix: /v1/cards, reason: payment cards are managed in the portal; checkout is a browser flow}
+  # Its 200 is application/yaml, which the table printer cannot take; ca k8s kubeconfig --managed-vpn covers it.
+  - {operation: getKubernetesClusterManagedVpnKubeconfig, reason: ca k8s kubeconfig --managed-vpn}
   - {operation: createElevationRequest, reason: ca auth elevate}
   - {operation: getMe, reason: ca auth status}
   - {operation: getSupportTicketAttachment, reason: the public API lists no attachment ids}
@@ -1212,6 +1224,83 @@ operations:
   getVpc:
     example: |
       ca vpcs get web
+  createKubernetesCluster:
+    apiText: "e837c90601b8"
+    path: k8s create
+    long: >-
+      Reserves the cluster and answers with it in `provisioning`; `ca k8s get` shows it until it is ready.
+      Billing-affecting. A retry replays the first call's stored response, so one run creates one cluster.
+      422 also when the account is not ready, is at a cluster, VM or nodes-per-cluster limit, or the site
+      has no room for all the workers.
+    example: |
+      ca k8s create --name prod --vpc-id "$(ca vpcs get web -q)" --datacenter jhb --worker-count 3 \
+        --worker-vcpu 4 --worker-ram-gib 8
+  deleteKubernetesCluster:
+    apiText: "75644dd0035a"
+    positional: id
+    path: k8s delete
+    long: >-
+      Destroys the cluster and its workers; this cannot be undone. Needs protected:compute and a paired
+      elevation secret. 202 again while the destroy is already running; 409 when the cluster's state does
+      not allow it.
+    example: |
+      ca k8s delete prod
+  growKubernetesClusterStorage:
+    apiText: "b97656bc421a"
+    positional: id
+    path: k8s grow-storage
+    long: >-
+      Grows every worker's data disk to the size given, all at once. Billing-affecting. Needs
+      protected:compute and a paired elevation secret. 202 also for the size the cluster already has,
+      which resumes a grow that stopped short. 400 for a size outside the allowed bounds or below the
+      current size; 409 when the cluster's state does not allow it or another change is running; 422
+      when the hosts have no room.
+    example: ca k8s grow-storage prod --data-disk-gib 200
+  resizeKubernetesCluster:
+    apiText: "963b3f9e9be5"
+    positional: id
+    path: k8s resize
+    long: >-
+      Resizes every worker to the CPU and RAM given, one at a time. Billing-affecting. Needs
+      protected:compute and a paired elevation secret. 202 also for the shape the cluster already has,
+      which resumes a resize that stopped short. 409 when the cluster's state does not allow it or
+      another change is running; 422 when the workers' hosts have no room for the new shape.
+    example: ca k8s resize prod --vcpu 8 --ram-gib 16
+  restartKubernetesClusterNodes:
+    apiText: "77df943aa519"
+    positional: id
+    path: k8s restart-nodes
+    long: >-
+      Restarts the workers owed a restart (a grown disk, or a change the node does not show yet), one at
+      a time: drained, shut down, started, uncordoned. Needs protected:compute and a paired elevation
+      secret. 202 also when no worker is owed a restart. 409 when the cluster's state does not allow it
+      or another change is running.
+    example: |
+      ca k8s restart-nodes prod
+  scaleKubernetesCluster:
+    apiText: "6d2c7638918c"
+    positional: id
+    path: k8s scale
+    long: >-
+      Sets the number of workers. Billing-affecting. 200 with no body when a cluster that is not
+      mid-scale already has that count. 400 for a count outside the allowed range; 409 when the
+      cluster's state does not allow it; 422 when a scale-up is refused for the account or because the
+      site has no room.
+    example: |
+      ca k8s scale prod --worker-count 5
+  getKubernetesNodeMetric:
+    apiText: "6d51eb105e55"
+    path: k8s node-metrics
+    long: >-
+      Gets one worker's CPU (percent) or memory (bytes) series, oldest first. 200 with `unavailable`
+      true when the series cannot be read now; 400 for a metric or range outside those lists; 404 for
+      an unknown cluster or a worker that is not this cluster's.
+    positional: vmId
+    flags:
+      range: {help: "the window the series covers, one of 15m, 1h, 2h, 6h, 24h, 7d, 30d (2h when left out)"}
+    example: |
+      # The cluster's workers, with their ids, come from `ca k8s get`
+      ca k8s node-metrics vm_xxxxxxxxxx --cluster prod --metric cpu
 
 columns:
   MemoryStore:
@@ -1311,6 +1400,11 @@ columns:
       - {header: CONTENT, path: content}
   PublicChannelPostDto:
     columns: []
+  PublicKubernetesNodeMetricDto:
+    rows: points
+    columns:
+      - {header: TIME, path: epochSec, format: time}
+      - {header: VALUE, path: value}
   PublicVmDto:
     columns:
       - {header: ID, path: id}

@@ -16,7 +16,7 @@ func TestResourceIDPatterns(t *testing.T) {
 		"ssh-key": "sshk", "support-ticket": "tkt", "vip": "vip", "vm": "vm", "vpc": "vpc",
 	}
 	for name := range genResources {
-		if prefixes[name] == "" && name != "memory-store" {
+		if prefixes[name] == "" && name != "memory-store" && name != "cluster" {
 			t.Errorf("resource %s has no prefix in this test", name)
 		}
 	}

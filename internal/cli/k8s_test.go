@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -241,5 +242,125 @@ func TestUpgradeWorkersWaits(t *testing.T) {
 	h.mustRun("k8s", "upgrade-workers", "k-1", "--version", "v1.33.1", "-o", "json")
 	if !strings.Contains(h.stdout.String(), `"complete"`) {
 		t.Errorf("stdout = %s", h.stdout)
+	}
+}
+
+func TestK8sCreateSendsEveryFlagInTheBody(t *testing.T) {
+	h := signedIn(t)
+	h.mustRun("k8s", "create", "--name", "prod", "--vpc-id", "vpc-1", "--datacenter", "jhb",
+		"--worker-count", "3", "--worker-vcpu", "4", "--worker-ram-gib", "8", "--worker-data-disk-gib", "100", "-o", "json")
+	want := map[string]any{
+		"name": "prod", "vpcId": "vpc-1", "datacenter": "jhb",
+		"workerCount": 3.0, "workerVcpu": 4.0, "workerRamGib": 8.0, "workerDataDiskGib": 100.0,
+	}
+	if h.fake.WriteURLs[0] != "POST /v1/kubernetes/clusters" || !reflect.DeepEqual(h.fake.Bodies[0], want) {
+		t.Errorf("%s %v, want POST /v1/kubernetes/clusters %v", h.fake.WriteURLs[0], h.fake.Bodies[0], want)
+	}
+	if !strings.Contains(h.stdout.String(), `"PROVISIONING"`) {
+		t.Errorf("stdout = %s", h.stdout)
+	}
+}
+
+func TestK8sCreateRefusesAMissingRequiredFlag(t *testing.T) {
+	h := signedIn(t)
+	if code := h.run("k8s", "create", "--name", "prod"); code != ExitUsage || len(h.fake.Writes) != 0 {
+		t.Errorf("exit %d, writes %d, stderr %q", code, len(h.fake.Writes), h.stderr)
+	}
+}
+
+func TestK8sDeleteWaitsForTheDestroy(t *testing.T) {
+	h := elevated(t)
+	h.fake.Clusters = []map[string]any{cluster("k-1", nil)}
+	h.mustRun("k8s", "delete", "k-1", "--yes", "-o", "json")
+	if len(h.fake.WriteURLs) != 1 || h.fake.WriteURLs[0] != "DELETE /v1/kubernetes/clusters/k-1" {
+		t.Fatalf("writes %v", h.fake.WriteURLs)
+	}
+	if !strings.Contains(h.stdout.String(), `"complete"`) {
+		t.Errorf("stdout = %s", h.stdout)
+	}
+}
+
+func TestK8sScaleResolvesTheClusterName(t *testing.T) {
+	h := signedIn(t)
+	h.fake.Clusters = []map[string]any{cluster("k-1", nil)}
+	h.fake.Clusters[0]["name"] = "prod"
+	h.mustRun("k8s", "scale", "prod", "--worker-count", "5", "--no-wait", "-q")
+	if h.fake.WriteURLs[0] != "POST /v1/kubernetes/clusters/k-1/actions/scale" ||
+		h.fake.Bodies[0]["workerCount"] != 5.0 {
+		t.Errorf("%s %v", h.fake.WriteURLs[0], h.fake.Bodies[0])
+	}
+	if got := strings.TrimSpace(h.stdout.String()); got != "op/scale-k-1" {
+		t.Errorf("stdout = %q", got)
+	}
+}
+
+func TestK8sScaleRefusesAnUnknownClusterName(t *testing.T) {
+	h := signedIn(t)
+	h.fake.Clusters = []map[string]any{cluster("k-1", nil)}
+	h.fake.Clusters[0]["name"] = "prod"
+	if code := h.run("k8s", "scale", "staging", "--worker-count", "5", "--no-wait"); code != ExitUsage ||
+		len(h.fake.Writes) != 0 {
+		t.Errorf("exit %d, writes %d, stderr %q", code, len(h.fake.Writes), h.stderr)
+	}
+}
+
+func TestK8sProtectedActionsSendTheirFlagsAndNeedPairing(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		url  string
+		body map[string]any
+	}{
+		{[]string{"resize", "k-1", "--vcpu", "8", "--ram-gib", "16", "--yes"},
+			"POST /v1/kubernetes/clusters/k-1/actions/resize", map[string]any{"vcpu": 8.0, "ramGib": 16.0}},
+		{[]string{"resize", "k-1", "--vcpu", "8", "--ram-gib", "16", "--restart-after=false", "--yes"},
+			"POST /v1/kubernetes/clusters/k-1/actions/resize",
+			map[string]any{"vcpu": 8.0, "ramGib": 16.0, "restartAfter": false}},
+		{[]string{"grow-storage", "k-1", "--data-disk-gib", "200", "--yes"},
+			"POST /v1/kubernetes/clusters/k-1/actions/grow-storage", map[string]any{"dataDiskGib": 200.0}},
+		{[]string{"restart-nodes", "k-1", "--yes"}, "POST /v1/kubernetes/clusters/k-1/actions/restart-nodes",
+			nil},
+	} {
+		h := elevated(t)
+		h.fake.Clusters = []map[string]any{cluster("k-1", nil)}
+		h.mustRun(append([]string{"k8s"}, c.args...)...)
+		if h.fake.WriteURLs[0] != c.url {
+			t.Errorf("%v: wrote %s, want %s", c.args, h.fake.WriteURLs[0], c.url)
+		}
+		if c.body == nil {
+			if h.fake.Bodies[0] != nil {
+				t.Errorf("%v: body %v, want none", c.args, h.fake.Bodies[0])
+			}
+			continue
+		}
+		if !reflect.DeepEqual(h.fake.Bodies[0], c.body) {
+			t.Errorf("%v: body %v, want %v", c.args, h.fake.Bodies[0], c.body)
+		}
+	}
+	h := signedIn(t)
+	h.fake.Clusters = []map[string]any{cluster("k-1", nil)}
+	if code := h.run("k8s", "resize", "k-1", "--vcpu", "8", "--ram-gib", "16", "--yes"); code != ExitStepUp ||
+		len(h.fake.Writes) != 1 {
+		t.Errorf("unpaired: exit %d, writes %d, stderr %q", code, len(h.fake.Writes), h.stderr)
+	}
+}
+
+func TestK8sNodeMetricsPrintsTheSeries(t *testing.T) {
+	h := signedIn(t)
+	h.fake.Clusters = []map[string]any{cluster("k-1", nil)}
+	h.mustRun("k8s", "node-metrics", "vm-1", "--cluster", "k-1", "--metric", "cpu", "-o", "table")
+	out := h.stdout.String()
+	if !strings.Contains(out, "TIME") || !strings.Contains(out, "12.5") || !strings.Contains(out, "13") {
+		t.Errorf("stdout:\n%s", out)
+	}
+	if len(h.fake.ReadURLs) != 2 || h.fake.ReadURLs[0] != "GET /v1/kubernetes/clusters?limit=200" ||
+		h.fake.ReadURLs[1] != "GET /v1/kubernetes/clusters/k-1/nodes/vm-1/metrics/cpu" {
+		t.Errorf("reads %v", h.fake.ReadURLs)
+	}
+	h.mustRun("k8s", "node-metrics", "vm-1", "--cluster", "k-1", "--metric", "memory", "--range", "24h", "-o", "json")
+	if !strings.Contains(h.stdout.String(), `"unavailable": true`) {
+		t.Errorf("stdout = %s", h.stdout)
+	}
+	if len(h.fake.ReadURLs) != 4 || h.fake.ReadURLs[3] != "GET /v1/kubernetes/clusters/k-1/nodes/vm-1/metrics/memory?range=24h" {
+		t.Errorf("reads %v", h.fake.ReadURLs)
 	}
 }
