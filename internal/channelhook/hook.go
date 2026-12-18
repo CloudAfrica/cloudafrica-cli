@@ -447,7 +447,7 @@ func (h *run) capNotice(ctx context.Context, out *output, held []Post) error {
 	first := false
 	_, err := update(ctx, h.dir, func(s *state) { first, s.CapNoticed = !s.CapNoticed, true })
 	if err == nil && first {
-		out.context.WriteString("channel line cap reached: later posts are not shown here — call channel_inbox\n")
+		out.context.WriteString("channel line cap reached: later posts are not shown here — call channel_inbox or channel_feed\n")
 	}
 	return err
 }
@@ -558,7 +558,7 @@ func (h *run) feed(ctx context.Context, out *output) error {
 	if err := h.live(ctx, "/v1/channel/actions/feed", body, &page); err != nil {
 		return err
 	}
-	posts, _, err := h.take(ctx, page.Posts)
+	posts, held, err := h.take(ctx, page.Posts)
 	if err != nil {
 		return err
 	}
@@ -578,7 +578,10 @@ func (h *run) feed(ctx context.Context, out *output) error {
 	if len(posts)+len(agents) > 0 {
 		out.message = append(out.message, fmt.Sprintf("📡 %d channel post(s), %d working nearby", len(posts), len(agents)))
 	}
-	return nil
+	if len(held) == 0 {
+		return nil
+	}
+	return h.capNotice(ctx, out, held)
 }
 
 var channelTool = regexp.MustCompile(`__channel_(post|get|feed|inbox|wait|who|agents|activity)$`)

@@ -394,3 +394,28 @@ func TestAWakeStopsWhenClaudeIsGone(t *testing.T) {
 		t.Error("a live Claude got no wait")
 	}
 }
+
+func TestTheLineCapIsSaidFromTheFeed(t *testing.T) {
+	h, dir := channel(t)
+	var all []string
+	for i := range 45 {
+		all = append(all, fmt.Sprintf(`{"id":"f%d","kind":"note","author":"bo","headline":"h","tier":"same-team"}`, i))
+	}
+	h.fake.Canned[feedRoute] = fakeapi.Canned{Body: `{"posts":[` + strings.Join(all, ",") + `]}`}
+	h.hook("session-start", dir, nil)
+	h.hook("tool", dir, map[string]any{"tool_name": "Read", "tool_input": map[string]any{"file_path": "a.go"}})
+	if !strings.Contains(h.stdout.String(), "line cap reached") {
+		t.Errorf("held feed posts not said: %s", h.stdout)
+	}
+}
+
+func TestAWakeCountsWhatTheCapHolds(t *testing.T) {
+	h, dir := channel(t)
+	h.fake.Canned[inboxRoute] = fakeapi.Canned{Body: posts(0, 39)}
+	h.hook("session-start", dir, nil)
+	// The wait answers with more posts than the one line left.
+	h.fake.Once = map[string][]fakeapi.Canned{waitRoute: {{Body: posts(100, 3)}}}
+	if code := h.hook("wake", dir, nil); code != channelhook.WakeExit || !strings.Contains(h.stderr.String(), "2 more") {
+		t.Errorf("exit %d: %s", code, h.stderr)
+	}
+}

@@ -99,6 +99,11 @@ func (h *run) wake(ctx context.Context) (text string, result error) {
 				}
 				return text, nil
 			}
+			if len(held) > 0 {
+				// The server will not deliver these to a wait again, so say so now.
+				return fmt.Sprintf("channel line cap reached: %d post(s) to this session are not shown — call "+
+					"channel_inbox\n", len(held)), nil
+			}
 			continue
 		}
 		switch waited.Outcome {
