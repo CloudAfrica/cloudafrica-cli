@@ -24,7 +24,7 @@ ca channel setup [flags]
       --none                set the repo to send nothing
       --repo string         repo to set instead of this checkout's, such as github.com/acme/* 
       --settings string     Claude Code settings file (default settings.json in $CLAUDE_CONFIG_DIR, else in ~/.claude)
-      --team string         team this checkout's sessions work as, or account ($CA_CHANNEL_TEAM overrides it)
+      --team string         team this checkout's Claude Code and watch sessions work as, or account ($CA_CHANNEL_TEAM overrides it)
 ```
 
 ### Options inherited from parent commands
