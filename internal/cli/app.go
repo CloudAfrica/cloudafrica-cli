@@ -63,6 +63,9 @@ type App struct {
 	// Executable finds the running binary, for `ca update` and the update
 	// notice's command (nil: os.Executable).
 	Executable func() (string, error)
+	// StaffUpdate, when set, makes this the staff edition: it replaces `ca update`, turns off the newer-release
+	// notice and lists `ops`.
+	StaffUpdate func(ctx context.Context, args []string) int
 
 	// Dir is the working directory ("" means the process's).
 	Dir string
@@ -360,7 +363,11 @@ func (a *App) Root() *cobra.Command {
 	}
 	root.SetHelpCommandGroupID("cli")
 	root.SetCompletionCommandGroupID("cli")
-	for _, c := range []*cobra.Command{a.authCmd(), a.updateCmd(), a.versionCmd()} {
+	local := []*cobra.Command{a.authCmd(), a.updateCmd(), a.versionCmd()}
+	if a.StaffUpdate != nil {
+		local = []*cobra.Command{a.authCmd(), a.staffUpdateCmd(), a.versionCmd(), opsCmd()}
+	}
+	for _, c := range local {
 		c.GroupID = "cli"
 		root.AddCommand(c)
 	}
@@ -381,9 +388,9 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	if err == nil {
 		return ExitOK
 	}
-	var hook hookExit
-	if errors.As(err, &hook) {
-		return int(hook)
+	var status exitStatus
+	if errors.As(err, &status) {
+		return int(status)
 	}
 	code := ExitCode(err)
 	fmt.Fprintf(a.Stderr, "Error: %v\n", err)

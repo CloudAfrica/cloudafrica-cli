@@ -44,6 +44,8 @@ type harness struct {
 	exe        string
 	goos       string
 	dir        string
+	// staffUpdate makes the app the staff edition.
+	staffUpdate func(ctx context.Context, args []string) int
 }
 
 type failWriter struct{}
@@ -97,6 +99,7 @@ func (h *harness) run(args ...string) int {
 		CacheDir:     h.cacheDir,
 		LoginTimeout: lt,
 		Executable:   h.executable,
+		StaffUpdate:  h.staffUpdate,
 		Exe:          h.exe,
 		GOOS:         cmp.Or(h.goos, "linux"),
 		DeviceWait:   func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
