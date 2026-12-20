@@ -56,6 +56,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{t: t, fake: fakeapi.New(t), store: profile.Store{Dir: t.TempDir()}}
 	h.env = map[string]string{"CLOUDAFRICA_ENDPOINT": h.fake.URL, "DISPLAY": ":0"}
+	h.env["CLAUDE_CONFIG_DIR"] = t.TempDir() // so no test writes the real Claude settings
 	return h
 }
 

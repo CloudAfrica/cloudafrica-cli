@@ -22,7 +22,7 @@ ca channel watch [flags]
       --client-session string   session id to use instead of a new one
   -h, --help                    help for watch
       --ref stringArray         what the session works on, such as ticket:ACME-1 (repeat for more)
-      --team string             team the session works as, or account ($CA_CHANNEL_TEAM)
+      --team string             team the session works as, or account (default $CA_CHANNEL_TEAM, else the team 'ca channel setup' recorded)
       --ticket string           ticket the session works on
 ```
 

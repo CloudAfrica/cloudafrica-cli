@@ -190,7 +190,7 @@ func (a *App) channelSetup() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&team, "team", "", "team this checkout's Claude Code sessions work as, or account ($CA_CHANNEL_TEAM overrides it)")
+	f.StringVar(&team, "team", "", "team this checkout's Claude Code and watch sessions work as, or account ($CA_CHANNEL_TEAM overrides it)")
 	f.StringVar(&repo, "repo", "", "repo to set instead of this checkout's, such as github.com/acme/* ")
 	f.BoolVar(&none, "none", false, "set the repo to send nothing")
 	f.StringVar(&mcpServer, "mcp-server", "cloudafrica", "name of the CloudAfrica MCP server in Claude Code")
@@ -264,6 +264,13 @@ func (a *App) channelWatch() *cobra.Command {
 			if team == "" {
 				team = strings.TrimSpace(a.Getenv("CA_CHANNEL_TEAM"))
 			}
+			if team == "" {
+				config, err := channelhook.LoadConfig(a.Store.Dir)
+				if err != nil {
+					return err
+				}
+				team = config.Team(cmd.Context(), co)
+			}
 			return a.withSession(cmd.Context(), func(s *session) error {
 				sleep := a.HookSleep
 				if sleep == nil {
@@ -276,7 +283,7 @@ func (a *App) channelWatch() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&team, "team", "", "team the session works as, or account ($CA_CHANNEL_TEAM)")
+	f.StringVar(&team, "team", "", "team the session works as, or account (default $CA_CHANNEL_TEAM, else the team 'ca channel setup' recorded)")
 	f.StringVar(&ticket, "ticket", "", "ticket the session works on")
 	f.StringArrayVar(&refs, "ref", nil, "what the session works on, such as ticket:ACME-1 (repeat for more)")
 	f.StringVar(&clientSession, "client-session", "", "session id to use instead of a new one")
@@ -332,6 +339,12 @@ func (a *App) channelHook() *cobra.Command {
 				}
 			}()
 			if len(args) != 3 || args[1] != "--harness" || args[2] != channelhook.Harness {
+				return nil
+			}
+			// Grok reads Claude Code's settings but not this output, and a headless run waits for the wake hook
+			// instead of putting it in the background.
+			if a.Getenv("GROK_SESSION_ID") != "" || (args[0] == channelhook.Wake &&
+				strings.HasPrefix(a.Getenv("CLAUDE_CODE_ENTRYPOINT"), "sdk-")) {
 				return nil
 			}
 			runner := channelhook.Runner{ConfigDir: a.Store.Dir, CacheDir: a.CacheDir, Getenv: a.Getenv,
