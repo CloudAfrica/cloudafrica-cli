@@ -24,7 +24,8 @@ type Options struct {
 	// Update replaces `ca update` and returns its exit code. It gets every argument but the word `update`, flags
 	// written before it included, so that it can refuse the ones it does not support.
 	Update func(ctx context.Context, args []string) int
-	// Executable is the path this binary runs as `ca`: `ca channel setup` writes it into hooks.
+	// Executable is the path this binary runs as `ca`. `ca channel setup` writes it into hooks, unless PATH finds this
+	// binary under the name it was run as; then hooks use that name, so the caller must run `ca` under it too.
 	Executable func() (string, error)
 }
 
