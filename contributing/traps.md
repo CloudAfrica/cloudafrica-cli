@@ -4,6 +4,8 @@ Author misses the PR review caught. Check these before opening a PR.
 
 - **A spec's list is a checklist.** When a spec enumerates what a doc or command must cover, tick
   each item against the diff; the token-elevation README shipped missing three items its spec listed.
+  A test line counts only when an assertion fails without the behaviour: "`channel setup` uses
+  `Options.Executable`" had none until review (#50).
 - **The write of a command's deliverable checks its error.** If stdout carries the result a script
   captures (a secret, a Location), a failed `fmt.Fprint*` must return an error, or the command exits
   0 with nothing captured. Pin it with an `h.failStdout` test per command (missed again on #8).
@@ -81,7 +83,8 @@ Author misses the PR review caught. Check these before opening a PR.
   `ca` runs that is not `ca` doing the user's request, such as a version probe of a sibling binary
   (Copilot, #10).
 - **Name the command the way the user invoked it.** A notice or remedy uses `a.exe()`, so a user
-  running `cloudafrica` is not told to run `ca`, which may be another program (Copilot, #10).
+  running `cloudafrica` is not told to run `ca`, which may be another program (Copilot, #10). Again in
+  #50: grep each new error string for a literal `ca `.
 - **A rename keeps the source's mtime;** age a renamed file by a timestamp in its name, not by its
   ModTime. Any cleanup that may run while another process is mid-swap leaves young files alone
   (Copilot, #10).
@@ -200,3 +203,8 @@ Author misses the PR review caught. Check these before opening a PR.
 - **A test of "same file" needs two paths to one file.** It passed equal strings, so plain string
   comparison passed it too. Also, do not hide a program by dropping PATH directories: `git` may share
   one. Give the program under test a name nothing else has (`App.Exe`).
+- **A comment that says where a value goes is checked against every branch that reads it.** `Options.Executable`
+  "writes it into hooks" was false when PATH finds the binary under its invoked name (Copilot, #50).
+- **cobra reads nil args as `os.Args[1:]`.** An API that takes argv turns nil into an empty slice, and a test passes nil (#50).
+- **An invariant in a field comment is enforced by the constructor, or removed.** `Version` was documented
+  without a leading `v` and accepted one (#50).
