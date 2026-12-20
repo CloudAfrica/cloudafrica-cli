@@ -306,10 +306,10 @@ func caller(s *session) channelhook.Call {
 	}
 }
 
-// hookExit ends a hook with a code and prints nothing more.
-type hookExit int
+// exitStatus ends a command with a code and prints nothing more.
+type exitStatus int
 
-func (e hookExit) Error() string { return fmt.Sprintf("hook exit %d", int(e)) }
+func (e exitStatus) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
 
 // channelHook never fails: whatever goes wrong, an agent's tool call or prompt must not be blocked. It takes
 // its own arguments, so an unknown flag cannot become a usage error.
@@ -342,7 +342,7 @@ func (a *App) channelHook() *cobra.Command {
 			}
 			if wake != "" {
 				fmt.Fprint(a.Stderr, wake)
-				return hookExit(channelhook.WakeExit)
+				return exitStatus(channelhook.WakeExit)
 			}
 			return nil
 		},

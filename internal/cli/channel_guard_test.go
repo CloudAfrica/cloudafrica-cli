@@ -482,10 +482,12 @@ func TestTheHooksRunThisBinaryAndNotAnotherOnThePath(t *testing.T) {
 		{"another file on PATH", onPath, other, shell.Quote(other)},
 		{"a link on PATH to this file", link, target, shell.Quote(exe)},
 		{"nothing on PATH", "", other, shell.Quote(other)},
+		// The staff edition's `ca` is a link to a binary that has no `channel` command.
+		{"own path is a link", "", link, shell.Quote(link)},
 		{"own path unknown", onPath, "", shell.Quote(exe)},
 		{"own path unknown and nothing on PATH", "", "", ""},
 	} {
-		if c.found == link && !linked {
+		if (c.found == link || c.own == link) && !linked {
 			continue
 		}
 		path := rest

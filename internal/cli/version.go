@@ -46,7 +46,7 @@ type updateCache struct {
 // ask. Any failure yields "": the notice is a courtesy, never an error. The
 // cache lives under CacheDir, away from the profiles.
 func (a *App) latestRelease(ctx context.Context) string {
-	if a.Version == "" || a.Version == "dev" || a.CacheDir == "" {
+	if a.Version == "" || a.Version == "dev" || a.CacheDir == "" || a.StaffUpdate != nil {
 		return ""
 	}
 	path := filepath.Join(a.CacheDir, "update-check.json")
