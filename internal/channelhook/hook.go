@@ -268,7 +268,7 @@ func ticket(branch string) string {
 	return ""
 }
 
-func (h *run) team(co Checkout) string {
+func (h *run) team(ctx context.Context, co Checkout) string {
 	if t := strings.TrimSpace(h.Getenv("CA_CHANNEL_TEAM")); t != "" {
 		return t
 	}
@@ -276,14 +276,14 @@ func (h *run) team(co Checkout) string {
 	if err != nil {
 		return ""
 	}
-	return config.Teams[co.Top]
+	return config.Team(ctx, co)
 }
 
 func (h *run) register(ctx context.Context) error {
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	var out struct{ Handle string }
-	err := h.post(ctx, "/v1/channel/sessions", compact(map[string]any{"clientSession": h.cs, "team": h.team(h.co),
+	err := h.post(ctx, "/v1/channel/sessions", compact(map[string]any{"clientSession": h.cs, "team": h.team(ctx, h.co),
 		"repo": h.co.Key, "ticket": ticket(h.co.Branch), "branch": h.co.Branch, "harness": Harness,
 		"host": host}), &out)
 	if err != nil {

@@ -1,6 +1,7 @@
 package channelhook
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,6 +83,14 @@ func (c Config) Match(key string) (Account, bool) {
 		return Account{}, false
 	}
 	return c.Repos[best+"*"], true
+}
+
+// Team is the team recorded for a checkout. A linked worktree with none of its own takes its main checkout's.
+func (c Config) Team(ctx context.Context, co Checkout) string {
+	if t, ok := c.Teams[co.Top]; ok || len(c.Teams) == 0 || co.Top == "" {
+		return t
+	}
+	return c.Teams[mainWorktree(ctx, co.Top)]
 }
 
 func writeAtomic(path string, data []byte) error {

@@ -264,6 +264,13 @@ func (a *App) channelWatch() *cobra.Command {
 			if team == "" {
 				team = strings.TrimSpace(a.Getenv("CA_CHANNEL_TEAM"))
 			}
+			if team == "" {
+				config, err := channelhook.LoadConfig(a.Store.Dir)
+				if err != nil {
+					return err
+				}
+				team = config.Team(cmd.Context(), co)
+			}
 			return a.withSession(cmd.Context(), func(s *session) error {
 				sleep := a.HookSleep
 				if sleep == nil {
@@ -332,6 +339,12 @@ func (a *App) channelHook() *cobra.Command {
 				}
 			}()
 			if len(args) != 3 || args[1] != "--harness" || args[2] != channelhook.Harness {
+				return nil
+			}
+			// Grok reads Claude Code's settings but not this output, and a headless run waits for the wake hook
+			// instead of putting it in the background.
+			if a.Getenv("GROK_SESSION_ID") != "" || (args[0] == channelhook.Wake &&
+				strings.HasPrefix(a.Getenv("CLAUDE_CODE_ENTRYPOINT"), "sdk-")) {
 				return nil
 			}
 			runner := channelhook.Runner{ConfigDir: a.Store.Dir, CacheDir: a.CacheDir, Getenv: a.Getenv,

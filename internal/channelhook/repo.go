@@ -34,6 +34,20 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimRight(string(out), "\r\n"), nil
 }
 
+// mainWorktree is the main checkout of the repo top belongs to, or "" when git does not say.
+func mainWorktree(ctx context.Context, top string) string {
+	out, err := git(ctx, top, "worktree", "list", "--porcelain")
+	if err != nil {
+		return ""
+	}
+	first, _, _ := strings.Cut(out, "\n")
+	path, ok := strings.CutPrefix(strings.TrimRight(first, "\r"), "worktree ")
+	if !ok {
+		return ""
+	}
+	return filepath.Clean(path)
+}
+
 // says is whether git failed with one of these messages.
 func says(err error, messages ...string) bool {
 	var exit *exec.ExitError

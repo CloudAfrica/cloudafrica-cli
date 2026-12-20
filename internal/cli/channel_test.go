@@ -255,6 +255,46 @@ func TestHookWakesTheIdleSession(t *testing.T) {
 	}
 }
 
+func TestAWorktreeTakesItsMainCheckoutsTeam(t *testing.T) {
+	h, dir := channel(t)
+	h.dir = dir
+	h.mustRun("channel", "setup", "--team", "platform")
+	for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "x"}, {"worktree", "add", "-q", "wt"}} {
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	wt := filepath.Join(dir, "wt")
+	h.hook("session-start", wt, nil)
+	if got := h.fake.Bodies[0]["team"]; got != "platform" {
+		t.Errorf("hook team %v", got)
+	}
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"replaced"}`}
+	h.dir = wt
+	h.mustRun("channel", "watch", "--client-session", "cs9")
+	if got := h.fake.Bodies[len(h.fake.Bodies)-2]["team"]; got != "platform" {
+		t.Errorf("watch team %v", got)
+	}
+}
+
+func TestHookDoesNothingUnderGrokOrWaitsHeadless(t *testing.T) {
+	h, dir := channel(t)
+	h.hook("session-start", dir, nil)
+	sent := h.sent()
+	h.env["CLAUDE_CODE_ENTRYPOINT"] = "sdk-cli"
+	if code := h.hook("wake", dir, nil); code != ExitOK || h.sent() != sent {
+		t.Errorf("a headless run waited: exit %d, %s", code, h.sent())
+	}
+	delete(h.env, "CLAUDE_CODE_ENTRYPOINT")
+	h.env["GROK_SESSION_ID"] = "g1"
+	for _, event := range []string{"session-start", "wake", "session-end"} {
+		if code := h.hook(event, dir, nil); code != ExitOK || h.sent() != sent || h.stdout.Len() != 0 {
+			t.Errorf("grok %s: exit %d, %s", event, code, h.sent())
+		}
+	}
+}
+
 func TestHookNeverFails(t *testing.T) {
 	h, dir := channel(t)
 	h.fake.Canned[sessionsRoute] = fakeapi.Canned{Status: 500, Body: "boom"}

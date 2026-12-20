@@ -25,6 +25,9 @@ ca channel setup --none                         # this repo sends nothing
 ca channel setup --repo 'github.com/acme/*'     # every repo under a prefix
 ```
 
+`--team` is kept per checkout. A linked git worktree with no team of its own takes its main checkout's.
+The hooks do nothing under Grok, and a headless `claude -p` run does not wait for new posts.
+
 `ca channel` and `ca memory-stores` commands are refused in a repo with no entry, and outside a git
 checkout, so nothing goes to an account you did not choose. To use one account everywhere, run
 `ca channel setup --repo '*'`. These commands do not take `CLOUDAFRICA_TOKEN`: for a token, sign a profile
