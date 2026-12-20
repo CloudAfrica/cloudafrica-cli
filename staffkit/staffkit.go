@@ -7,15 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"golang.org/x/term"
 
 	"github.com/CloudAfrica/cloudafrica-cli/internal/cli"
 )
 
-// Options is what the staff binary supplies. Every field but Args is required.
+// Options is what the staff binary supplies. Every field but Args is required; a nil Args is an empty command line.
 type Options struct {
-	// Version is the version of this module the binary was built with, without the leading v.
+	// Version is the version of this module the binary was built with. A leading v is dropped.
 	Version string
 	// Args is the command line without the program name. A leading "ops" is the caller's to handle.
 	Args        []string
@@ -34,6 +35,9 @@ func Run(ctx context.Context, o Options) int {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return cli.ExitAPI
 	}
+	if o.Args == nil {
+		o.Args = []string{} // cobra reads a nil slice as os.Args[1:]
+	}
 	return app.Run(ctx, o.Args)
 }
 
@@ -43,7 +47,7 @@ func newApp(o Options) (*cli.App, error) {
 		return nil, errors.New("staffkit: Version, OpenBrowser, Update and Executable are required")
 	}
 	tty := term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stdin.Fd()))
-	app, err := cli.NewFromOS(o.Version, tty, o.OpenBrowser)
+	app, err := cli.NewFromOS(strings.TrimPrefix(o.Version, "v"), tty, o.OpenBrowser)
 	if err != nil {
 		return nil, err
 	}

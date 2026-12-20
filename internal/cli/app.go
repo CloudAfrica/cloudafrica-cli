@@ -60,8 +60,8 @@ type App struct {
 	// Exe is the name the CLI was run as ("" means "ca"); a kubeconfig from
 	// `ca k8s kubeconfig` runs it again.
 	Exe string
-	// Executable finds the running binary, for `ca update` and the update
-	// notice's command (nil: os.Executable).
+	// Executable finds the running binary, for `ca update`, the update notice's
+	// command and the hooks `ca channel setup` writes (nil: os.Executable).
 	Executable func() (string, error)
 	// StaffUpdate, when set, makes this the staff edition: it replaces `ca update`, turns off the newer-release
 	// notice and lists `ops`.
@@ -365,7 +365,7 @@ func (a *App) Root() *cobra.Command {
 	root.SetCompletionCommandGroupID("cli")
 	local := []*cobra.Command{a.authCmd(), a.updateCmd(), a.versionCmd()}
 	if a.StaffUpdate != nil {
-		local = []*cobra.Command{a.authCmd(), a.staffUpdateCmd(), a.versionCmd(), opsCmd()}
+		local = []*cobra.Command{a.authCmd(), a.staffUpdateCmd(), a.versionCmd(), a.opsCmd()}
 	}
 	for _, c := range local {
 		c.GroupID = "cli"

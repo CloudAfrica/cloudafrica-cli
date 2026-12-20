@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"errors"
+	"fmt"
 
 	"github.com/spf13/cobra"
 )
@@ -23,13 +23,13 @@ func (a *App) staffUpdateCmd() *cobra.Command {
 
 // opsCmd lists `ops` in the staff edition's help. The staff binary handles `ops` before this tree sees it, so
 // running this command means it was not the first argument.
-func opsCmd() *cobra.Command {
+func (a *App) opsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:                "ops",
 		Short:              "Staff commands for the platform",
 		DisableFlagParsing: true,
 		RunE: func(*cobra.Command, []string) error {
-			return usageErr(errors.New("ops must be the first argument: ca ops <command>"))
+			return usageErr(fmt.Errorf("ops must be the first argument: %s ops <command>", a.exe()))
 		},
 	}
 }

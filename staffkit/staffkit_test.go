@@ -43,6 +43,30 @@ func TestRunExecutesArgs(t *testing.T) {
 	}
 }
 
+func TestRunReadsNilArgsAsAnEmptyCommandLine(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	// This test binary's own os.Args[1:] are -test flags, which ca refuses.
+	if code := Run(context.Background(), options()); code != 0 {
+		t.Errorf("exit %d", code)
+	}
+}
+
+func TestNewAppDropsTheLeadingV(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	o := options()
+	o.Version = "v1.2.3"
+	app, err := newApp(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if app.Version != "1.2.3" {
+		t.Errorf("version = %q", app.Version)
+	}
+}
+
 func TestNewAppRefusesAMissingOption(t *testing.T) {
 	for name, unset := range map[string]func(*Options){
 		"Version":     func(o *Options) { o.Version = "" },

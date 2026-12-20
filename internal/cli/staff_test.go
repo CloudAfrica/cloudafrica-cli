@@ -81,10 +81,11 @@ func TestOpsThroughARootFlagIsAUsageError(t *testing.T) {
 		{"-q", "ops"},
 	} {
 		h, _ := staff(t, 0)
+		h.exe = "cloudafrica"
 		if code := h.run(args...); code != ExitUsage {
 			t.Errorf("ca %v: exit %d, want %d; stdout: %s", args, code, ExitUsage, h.stdout)
 		}
-		if !strings.Contains(h.stderr.String(), "must be the first argument") {
+		if !strings.Contains(h.stderr.String(), "must be the first argument: cloudafrica ops <command>") {
 			t.Errorf("ca %v: stderr: %s", args, h.stderr)
 		}
 	}
