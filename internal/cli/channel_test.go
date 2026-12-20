@@ -276,6 +276,18 @@ func TestAWorktreeTakesItsMainCheckoutsTeam(t *testing.T) {
 	if got := h.fake.Bodies[len(h.fake.Bodies)-2]["team"]; got != "platform" {
 		t.Errorf("watch team %v", got)
 	}
+
+	// A worktree's own team wins over the main checkout's.
+	h.mustRun("channel", "setup", "--team", "infra")
+	h.mustRun("channel", "watch", "--client-session", "cs9")
+	if got := h.fake.Bodies[len(h.fake.Bodies)-2]["team"]; got != "infra" {
+		t.Errorf("watch team of a worktree with its own %v", got)
+	}
+	h.dir = dir
+	h.mustRun("channel", "watch", "--client-session", "cs9")
+	if got := h.fake.Bodies[len(h.fake.Bodies)-2]["team"]; got != "platform" {
+		t.Errorf("main checkout team %v", got)
+	}
 }
 
 func TestHookDoesNothingUnderGrokOrWaitsHeadless(t *testing.T) {
@@ -286,6 +298,16 @@ func TestHookDoesNothingUnderGrokOrWaitsHeadless(t *testing.T) {
 	if code := h.hook("wake", dir, nil); code != ExitOK || h.sent() != sent {
 		t.Errorf("a headless run waited: exit %d, %s", code, h.sent())
 	}
+	if h.hook("session-start", dir, nil); h.sent() == sent {
+		t.Error("a headless run did not register")
+	}
+	h.env["CLAUDE_CODE_ENTRYPOINT"] = "cli"
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"replaced"}`}
+	sent = h.sent()
+	if h.hook("wake", dir, nil); h.sent() == sent {
+		t.Error("an interactive run did not wait")
+	}
+	sent = h.sent()
 	delete(h.env, "CLAUDE_CODE_ENTRYPOINT")
 	h.env["GROK_SESSION_ID"] = "g1"
 	for _, event := range []string{"session-start", "wake", "session-end"} {

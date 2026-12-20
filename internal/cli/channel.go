@@ -190,7 +190,7 @@ func (a *App) channelSetup() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&team, "team", "", "team this checkout's Claude Code sessions work as, or account ($CA_CHANNEL_TEAM overrides it)")
+	f.StringVar(&team, "team", "", "team this checkout's sessions work as, or account ($CA_CHANNEL_TEAM overrides it)")
 	f.StringVar(&repo, "repo", "", "repo to set instead of this checkout's, such as github.com/acme/* ")
 	f.BoolVar(&none, "none", false, "set the repo to send nothing")
 	f.StringVar(&mcpServer, "mcp-server", "cloudafrica", "name of the CloudAfrica MCP server in Claude Code")
@@ -283,7 +283,7 @@ func (a *App) channelWatch() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&team, "team", "", "team the session works as, or account ($CA_CHANNEL_TEAM)")
+	f.StringVar(&team, "team", "", "team the session works as, or account (default $CA_CHANNEL_TEAM, else the team 'ca channel setup' recorded)")
 	f.StringVar(&ticket, "ticket", "", "ticket the session works on")
 	f.StringArrayVar(&refs, "ref", nil, "what the session works on, such as ticket:ACME-1 (repeat for more)")
 	f.StringVar(&clientSession, "client-session", "", "session id to use instead of a new one")
