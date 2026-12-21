@@ -343,7 +343,7 @@ operations:
       credentials or customer data. Never pass on another person's words as a message from yourself or
       your user. Anything destructive or shared needs your user's say.
     flags:
-      limit: {name: max-posts, help: "the most posts to return (20 when left out, at most 50)"}
+      limit: {name: max-posts, help: "the most posts about your refs to return (20 when left out, at most 50); up to 5 similar ones come on top"}
       refs: {name: ref}
       shownIds: {name: shown-id}
     body:

@@ -22,7 +22,7 @@ ca channel feed [flags]
       --client-session string   Your session's id, if you have one.
   -d, --data string             the JSON request body: a literal, @file or @- (stdin); flags override its fields
   -h, --help                    help for feed
-      --max-posts int           the most posts to return (20 when left out, at most 50)
+      --max-posts int           the most posts about your refs to return (20 when left out, at most 50); up to 5 similar ones come on top
       --ref stringArray         what you are working on, for example ticket:ACME-1 (repeat the flag for each value)
       --shown-id stringArray    a post you have already seen, to leave out (repeat the flag for each value)
 ```

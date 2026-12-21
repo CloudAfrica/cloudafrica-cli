@@ -409,3 +409,26 @@ func TestChannelFeedNeedsARefOrASession(t *testing.T) {
 		t.Errorf("sent %s, %v", sent, err)
 	}
 }
+
+func TestMemoryStoreUpdateNotesWhatTheTableLeavesOut(t *testing.T) {
+	const note = "-o json shows the admins"
+	for flag, want := range map[string]bool{"-otable": true, "-q": false} {
+		h := withStore(t, map[string]fakeapi.Canned{"PATCH /v1/memory-stores/" + storeID: {
+			Body: `{"id":"` + storeID + `","name":"team-notes"}`}})
+		h.mustRun("memory-stores", "update", "team-notes", "--hygiene", "REPORT", flag)
+		if got := strings.Contains(h.stderr.String(), note); got != want {
+			t.Errorf("%s: stderr %q", flag, h.stderr)
+		}
+	}
+}
+
+func TestOnlyTheFeedNotesTheSimilarPostCap(t *testing.T) {
+	for verb, want := range map[string]bool{"feed": true, "inbox": false} {
+		h := signedIn(t)
+		canned(h, map[string]fakeapi.Canned{"POST /v1/channel/actions/" + verb: {Body: `{"posts":[],"matched":7}`}})
+		h.mustRun("channel", verb, "--client-session", "s-1", "-o", "table")
+		if got := strings.Contains(h.stderr.String(), "similar-meaning"); got != want {
+			t.Errorf("%s: stderr %q", verb, h.stderr)
+		}
+	}
+}

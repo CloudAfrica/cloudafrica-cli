@@ -101,8 +101,6 @@ func quietNote(operationID string, resp []byte) string {
 			notes = append(notes, fmt.Sprintf("Showing %d of %d notes that matched; --max-hits takes up to 50.",
 				shown, matched))
 		}
-	case "updateMemoryStore":
-		notes = append(notes, "-o json shows the admins and the peer-reviewed tag prefixes.")
 	case "readChannelFeed", "readChannelInbox":
 		if id := field(v, "session.clientSession"); id != "" {
 			notes = append(notes, fmt.Sprintf("Registered a new session: pass --client-session %s on later channel commands.", id))
@@ -128,6 +126,8 @@ func matchedCount(v any) int {
 // agentNote is tableNote for the channel and memory commands.
 func agentNote(operationID string, v any) string {
 	switch operationID {
+	case "createMemoryStore", "updateMemoryStore":
+		return "-o json shows the admins and the peer-reviewed tag prefixes."
 	case "getMemory", "correctMemory":
 		if listLen(lookup(v, "tags"))+listLen(lookup(v, "refs")) > 0 || lookup(v, "attributes") != nil &&
 			format(lookup(v, "attributes"), "tags") != "" {
