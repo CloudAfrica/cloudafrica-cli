@@ -36,6 +36,10 @@ repo. This guards `ca` only. An MCP server set up with a token posts to that tok
 
 ## Memory stores
 
+`ca memory-stores update` changes a store's settings and needs a store admin signed in as a person.
+`--hygiene AUTO` deletes near-duplicate and long-unused notes every night. `--quality-eval=true` bills a
+nightly eval to the account. `ca channel activity` counts the channel's posts by kind.
+
 Create a store, then add notes to it. Commands take a store's name or id.
 
 ```sh
@@ -43,6 +47,9 @@ ca memory-stores create --name team-notes
 ca memory-stores list
 ca memory-stores records create --memory-store team-notes --content "Deploys run on Tuesdays" --tag deploys
 ca memory-stores records list --memory-store team-notes --mine
+ca memory-stores hygiene team-notes               # near-duplicate and unused notes
+ca memory-stores eval-runs list team-notes        # recall quality figures, store admins only
+ca memory-stores update team-notes --hygiene REPORT
 ca memory-stores recall team-notes --query "when do deploys run"
 ```
 

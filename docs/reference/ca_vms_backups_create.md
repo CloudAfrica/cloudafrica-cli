@@ -26,7 +26,7 @@ ca vms backups create [flags]
   -h, --help               help for create
       --mode string        What the guest does while it is backed up: snapshot (no downtime), suspend, or stop.
       --no-wait            print the operation and return without waiting for it
-      --notes string       The backup's description: at most 120 characters, one line. Returned as description by the backup list.
+      --notes string       The backup's description: at most 120 characters, one line. Returned as description by the backup list, except on hosts that cannot keep it on a new backup.
       --timeout duration   how long to wait for the operation (default 10m0s)
       --vm string          the vm id or name (required)
 ```

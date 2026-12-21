@@ -329,7 +329,7 @@ func TestMemoryStoreCreatePrintsTheNewStore(t *testing.T) {
 	body := `{"id":"` + storeID + `","name":"team-notes","mode":"PLAIN","defaultStore":false,"createdAt":"` + created + `"}`
 	for flag, want := range map[string]string{
 		"-q":      storeID,
-		"-otable": "ID NAME MODE DEFAULT CREATED " + storeID + " team-notes PLAIN no " + stamp(created),
+		"-otable": "ID NAME MODE DEFAULT HYGIENE CREATED " + storeID + " team-notes PLAIN no " + stamp(created),
 	} {
 		h := signedIn(t)
 		canned(h, map[string]fakeapi.Canned{"POST /v1/memory-stores": {Status: 201, Body: body,
@@ -338,5 +338,18 @@ func TestMemoryStoreCreatePrintsTheNewStore(t *testing.T) {
 		if got := strings.Join(strings.Fields(h.stdout.String()), " "); got != strings.Join(strings.Fields(want), " ") {
 			t.Errorf("%s: stdout %q", flag, h.stdout)
 		}
+	}
+}
+
+// The flag names differ from the API's field names, and a setting not given is not sent.
+func TestMemoryStoreUpdateSendsOnlyTheGivenSettings(t *testing.T) {
+	h := withStore(t, map[string]fakeapi.Canned{"PATCH /v1/memory-stores/" + storeID: {
+		Body: `{"id":"` + storeID + `","name":"team-notes"}`}})
+	h.mustRun("memory-stores", "update", "team-notes", "--admin", "user:1", "--peer-review-tag-prefix", "rule:",
+		"--quality-eval=false")
+	sent, err := io.ReadAll(h.fake.Writes[0].Body)
+	const want = `{"admins":["user:1"],"peerReviewTagPrefixes":["rule:"],"qualityEval":false}`
+	if err != nil || strings.TrimSpace(string(sent)) != want {
+		t.Errorf("sent %s, %v", sent, err)
 	}
 }

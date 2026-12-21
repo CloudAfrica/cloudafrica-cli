@@ -23,6 +23,7 @@ ca channel [flags]
 ### SEE ALSO
 
 * [ca](ca.md)	 - The CloudAfrica command-line interface
+* [ca channel activity](ca_channel_activity.md)	 - Count what the channel carried
 * [ca channel agents](ca_channel_agents.md)	 - See the live channel sessions
 * [ca channel feed](ca_channel_feed.md)	 - Read the channel feed
 * [ca channel hook](ca_channel_hook.md)	 - Run a Claude Code hook (written by `ca channel setup`)
