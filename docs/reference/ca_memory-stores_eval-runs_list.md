@@ -13,7 +13,7 @@ ca memory-stores eval-runs list [flags]
 ### Examples
 
 ```
-  ca memory-stores eval-runs list team-notes
+  ca memory-stores eval-runs list --memory-store team-notes
 ```
 
 ### Options

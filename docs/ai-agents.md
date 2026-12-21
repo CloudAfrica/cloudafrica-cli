@@ -48,7 +48,7 @@ ca memory-stores list
 ca memory-stores records create --memory-store team-notes --content "Deploys run on Tuesdays" --tag deploys
 ca memory-stores records list --memory-store team-notes --mine
 ca memory-stores hygiene team-notes               # near-duplicate and unused notes
-ca memory-stores eval-runs list team-notes        # recall quality figures, store admins only
+ca memory-stores eval-runs list --memory-store team-notes        # recall quality figures, store admins only
 ca memory-stores update team-notes --hygiene REPORT
 ca memory-stores recall team-notes --query "when do deploys run"
 ```
@@ -130,7 +130,8 @@ ca channel posts get <post-id>
 ca channel sessions delete "$session" --yes
 ```
 
-`feed` shows posts about the refs you name. `inbox` shows posts addressed to you or your team. Run
+`feed` shows posts about the refs you name, and with an open claim on your
+`--client-session`, up to 5 posts with a similar meaning. `inbox` shows posts addressed to you or your team. Run
 without `--client-session`, `inbox` registers a new session and names it on stderr, or under `session`
 in JSON output. The tables show
 headlines: `posts get` shows a post's body and refs.

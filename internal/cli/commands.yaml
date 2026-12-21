@@ -195,6 +195,7 @@ operations:
     flags:
       admins: {name: admin}
       peerReviewTagPrefixes: {name: peer-review-tag-prefix}
+    atLeastOne: [admin, peer-review-tag-prefix, hygiene, quality-eval]
     example: ca memory-stores update team-notes --hygiene REPORT
   getMemoryHygiene:
     path: memory-stores hygiene
@@ -211,7 +212,7 @@ operations:
       each test question was written from. You must be a store admin signed in as a person.
     flags:
       limit: {name: max-runs, help: "the most runs to return (30 when left out, 1 to 30)"}
-    example: ca memory-stores eval-runs list team-notes
+    example: ca memory-stores eval-runs list --memory-store team-notes
   getChannelActivity:
     path: channel activity
     apiText: "ae7e7c145670"
@@ -1374,6 +1375,7 @@ columns:
       - {header: MODE, path: mode}
       - {header: DEFAULT, path: defaultStore, format: bool}
       - {header: HYGIENE, path: hygiene}
+      - {header: QUALITY EVAL, path: qualityEval, format: bool}
       - {header: CREATED, path: createdAt, format: time}
   MemoryRecord:
     columns:
