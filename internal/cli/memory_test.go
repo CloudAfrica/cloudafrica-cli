@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -326,10 +327,11 @@ func TestMemoryStoreCreateNamesTheNewStore(t *testing.T) {
 
 func TestMemoryStoreCreatePrintsTheNewStore(t *testing.T) {
 	const created = "2026-12-17T04:00:00Z"
-	body := `{"id":"` + storeID + `","name":"team-notes","mode":"PLAIN","defaultStore":false,"createdAt":"` + created + `"}`
+	body := `{"id":"` + storeID + `","name":"team-notes","mode":"PLAIN","defaultStore":false,"hygiene":"AUTO","qualityEval":true,"createdAt":"` + created + `"}`
 	for flag, want := range map[string]string{
-		"-q":      storeID,
-		"-otable": "ID NAME MODE DEFAULT CREATED " + storeID + " team-notes PLAIN no " + stamp(created),
+		"-q": storeID,
+		"-otable": "ID NAME MODE DEFAULT HYGIENE QUALITY EVAL CREATED " + storeID + " team-notes PLAIN no AUTO yes " +
+			stamp(created),
 	} {
 		h := signedIn(t)
 		canned(h, map[string]fakeapi.Canned{"POST /v1/memory-stores": {Status: 201, Body: body,
@@ -337,6 +339,96 @@ func TestMemoryStoreCreatePrintsTheNewStore(t *testing.T) {
 		h.mustRun("memory-stores", "create", "--name", "team-notes", flag)
 		if got := strings.Join(strings.Fields(h.stdout.String()), " "); got != strings.Join(strings.Fields(want), " ") {
 			t.Errorf("%s: stdout %q", flag, h.stdout)
+		}
+	}
+}
+
+// The flag names differ from the API's field names, and a setting not given is not sent.
+func TestMemoryStoreUpdateSendsOnlyTheGivenSettings(t *testing.T) {
+	h := withStore(t, map[string]fakeapi.Canned{"PATCH /v1/memory-stores/" + storeID: {
+		Body: `{"id":"` + storeID + `","name":"team-notes"}`}})
+	h.mustRun("memory-stores", "update", "team-notes", "--admin", "user:1", "--peer-review-tag-prefix", "rule:",
+		"--quality-eval=false")
+	sent, err := io.ReadAll(h.fake.Writes[0].Body)
+	const want = `{"admins":["user:1"],"peerReviewTagPrefixes":["rule:"],"qualityEval":false}`
+	if err != nil || strings.TrimSpace(string(sent)) != want {
+		t.Errorf("sent %s, %v", sent, err)
+	}
+}
+
+func TestMemoryStoreUpdateWithNoSettingIsRefused(t *testing.T) {
+	h := withStore(t, map[string]fakeapi.Canned{})
+	if code := h.run("memory-stores", "update", "team-notes"); code != ExitUsage || len(h.fake.Writes) != 0 {
+		t.Errorf("exit %d, %d writes, stderr %q", code, len(h.fake.Writes), h.stderr)
+	}
+}
+
+func TestMemoryEvalRunsTable(t *testing.T) {
+	const started, finished = "2026-12-17T01:00:00Z", "2026-12-17T02:30:00Z"
+	path := "/v1/memory-stores/" + storeID + "/evals/runs"
+	h := withStore(t, map[string]fakeapi.Canned{"GET " + path: {Body: `{"runs":[{"id":"run-1","startedAt":"` +
+		started + `","finishedAt":"` + finished + `","partial":true,` +
+		`"gatingFold":{"overall":{"hitAt5":0.75,"mrr":0.5}}}]}`}})
+	head, rows := table(h, "memory-stores", "eval-runs", "list", "--memory-store", "team-notes", "--max-runs", "5")
+	if head != "ID STARTED FINISHED PARTIAL HIT@5 MRR" {
+		t.Errorf("header %q", head)
+	}
+	want := fmt.Sprint([][]string{strings.Fields("run-1 " + stamp(started) + " " + stamp(finished) + " yes 0.75 0.5")})
+	if rows != want {
+		t.Errorf("rows %s, want %s", rows, want)
+	}
+	if !slices.Contains(h.fake.ReadURLs, "GET "+path+"?limit=5") {
+		t.Errorf("reads %v", h.fake.ReadURLs)
+	}
+}
+
+func TestChannelActivityTable(t *testing.T) {
+	h := signedIn(t)
+	canned(h, map[string]fakeapi.Canned{"GET /v1/channel/activity": {
+		Body: `{"kinds":[{"kind":"trap","posted":3,"delivered":2,"opened":1}]}`}})
+	head, rows := table(h, "channel", "activity", "--days", "30")
+	if head != "KIND POSTED DELIVERED OPENED" || rows != "[[trap 3 2 1]]" {
+		t.Errorf("header %q rows %s", head, rows)
+	}
+	if !slices.Contains(h.fake.ReadURLs, "GET /v1/channel/activity?days=30") {
+		t.Errorf("reads %v", h.fake.ReadURLs)
+	}
+}
+
+func TestChannelFeedNeedsARefOrASession(t *testing.T) {
+	h := signedIn(t)
+	canned(h, map[string]fakeapi.Canned{"POST /v1/channel/actions/feed": {Body: `{"posts":[],"matched":0}`}})
+	code := h.run("channel", "feed")
+	if code != ExitUsage || len(h.fake.Writes) != 0 ||
+		!strings.Contains(h.stderr.String(), "give --ref, --client-session or both") {
+		t.Fatalf("exit %d, %d writes, stderr %q", code, len(h.fake.Writes), h.stderr)
+	}
+	h.mustRun("channel", "feed", "--client-session", "s-1")
+	sent, err := io.ReadAll(h.fake.Writes[0].Body)
+	if err != nil || strings.TrimSpace(string(sent)) != `{"clientSession":"s-1"}` {
+		t.Errorf("sent %s, %v", sent, err)
+	}
+}
+
+func TestMemoryStoreUpdateNotesWhatTheTableLeavesOut(t *testing.T) {
+	const note = "-o json shows the admins"
+	for flag, want := range map[string]bool{"-otable": true, "-q": false} {
+		h := withStore(t, map[string]fakeapi.Canned{"PATCH /v1/memory-stores/" + storeID: {
+			Body: `{"id":"` + storeID + `","name":"team-notes"}`}})
+		h.mustRun("memory-stores", "update", "team-notes", "--hygiene", "REPORT", flag)
+		if got := strings.Contains(h.stderr.String(), note); got != want {
+			t.Errorf("%s: stderr %q", flag, h.stderr)
+		}
+	}
+}
+
+func TestOnlyTheFeedNotesTheSimilarPostCap(t *testing.T) {
+	for verb, want := range map[string]bool{"feed": true, "inbox": false} {
+		h := signedIn(t)
+		canned(h, map[string]fakeapi.Canned{"POST /v1/channel/actions/" + verb: {Body: `{"posts":[],"matched":7}`}})
+		h.mustRun("channel", verb, "--client-session", "s-1", "-o", "table")
+		if got := strings.Contains(h.stderr.String(), "similar-meaning"); got != want {
+			t.Errorf("%s: stderr %q", verb, h.stderr)
 		}
 	}
 }
