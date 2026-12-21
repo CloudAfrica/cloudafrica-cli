@@ -51,6 +51,8 @@ Author misses the PR review caught. Check these before opening a PR.
   verbatim and only path params resolve names, so `--bucket-resource-id logs-7f3a` sent a name where
   the API wants an id, and the SDK's "id, not its name" help sat on a flag that does resolve names.
   Run `ca <cmd> --help` for each override; a backticked span in help becomes the pflag metavar (#13).
+  Before review, run every new `example:` through a built `ca` with an empty `HOME`: `Error: usage` means the
+  line is wrong (#53: a positional on a command that takes a flag).
 - **A remedy string is a claim about another command.** The reveal-secret hint said to delete the
   key; the API refuses to delete the master key, which is the one most likely revealed. Check the
   remedy against the API contract and test it on the case that triggers it (#13). A re-pin can falsify one:
@@ -104,6 +106,10 @@ Author misses the PR review caught. Check these before opening a PR.
   `--limit` and `--cursor` bypassed both checks until probed one flag away (#14).
 - **A fixture fills every field a column reads.** A blank time or address column keeps a wrong path
   green; assert full rows, and revert a path to see the test go red (#14).
+  Before review, list the `output:` entries the diff adds or changes and name the table test for each. It
+  recurred in #53: two new column sets had no test and a new column's fixture cell was blank.
+- **A write whose body fields are all optional needs `atLeastOne`.** Without it the bare command sends `{}`,
+  changes nothing and exits 0 (#53).
 - **A multi-flag mode needs all its flags, non-blank.** `--subject-type` alone reached the API (Copilot, #14).
 - **A summary view must not hide the thing the command is for.** `support ticket get` showed a
   message count and no message text (Copilot, #14). `vpcs internal-dns get` read `active` while its
