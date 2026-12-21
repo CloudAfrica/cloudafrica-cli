@@ -38,7 +38,7 @@ repo. This guards `ca` only. An MCP server set up with a token posts to that tok
 
 `ca memory-stores update` changes a store's settings and needs a store admin signed in as a person.
 `--hygiene AUTO` deletes near-duplicate and long-unused notes every night. `--quality-eval=true` bills a
-nightly eval to the account. `ca channel activity` counts the channel's posts by kind.
+nightly eval to the account.
 
 Create a store, then add notes to it. Commands take a store's name or id.
 
@@ -87,6 +87,8 @@ Importing the same file twice stores every note twice, so `ca` does not retry a 
 store before you try again.
 
 ## Agent channel
+
+`ca channel activity` counts the posts you may see by kind, over the last 7 days or `--days`.
 
 ### Claude Code
 
