@@ -31,15 +31,20 @@ const (
 )
 
 // execInstallHint is what kubectl prints when the exec command fails to start;
-// pinned is the sign-in the kubeconfig pins, "" for CLOUDAFRICA_TOKEN.
-func execInstallHint(exe, pinned string) string {
+// pinned is the profile the kubeconfig pins, "" for CLOUDAFRICA_TOKEN, and
+// savedToken whether it holds an API token, which cannot be elevated.
+func execInstallHint(exe, pinned string, savedToken bool) string {
 	elevate := exe + " auth elevate"
 	if pinned != "" {
 		elevate = profileCmd(elevate, pinned)
 	}
+	signIn := "Run `" + elevate + "`"
+	if savedToken {
+		signIn = "Write this kubeconfig again from a `ca auth login` sign-in"
+	}
 	return fmt.Sprintf("Needs the CloudAfrica CLI as `%s` on PATH (https://github.com/CloudAfrica/cloudafrica-cli). "+
-		"Run `%s`, or set CLOUDAFRICA_TOKEN to your own API token with protected:compute and "+
-		"CLOUDAFRICA_ELEVATION to the secret paired with it, then run kubectl again.", exe, elevate)
+		"%s, or set CLOUDAFRICA_TOKEN to your own API token with protected:compute and "+
+		"CLOUDAFRICA_ELEVATION to the secret paired with it, then run kubectl again.", exe, signIn)
 }
 
 // mintRefusal adds to a refused mint the remedy the generic hint would miss.
@@ -56,13 +61,13 @@ func mintRefusal(s *session, err error) error {
 	case s.tokenProfile:
 		// A token profile is never paired, so a new token would be refused too.
 		return &hintedError{err: err, hint: "Profile " + s.name + " holds a saved API token, which cannot get a " +
-			"cluster token. Use a `ca auth login` sign-in under another profile, or set CLOUDAFRICA_TOKEN to " +
-			"your own paired API token."}
+			"cluster token. Run `ca k8s kubeconfig` again with a `ca auth login` sign-in under another profile, " +
+			"or set CLOUDAFRICA_TOKEN to your own paired API token."}
 	case s.envToken && ae.Status == http.StatusUnauthorized:
 		return &hintedError{err: err, hint: tokenRefusedHint}
 	case s.envToken && refusedScope(err) != "":
 		return &hintedError{err: err, hint: tokenScopeHint}
-	case s.envToken || len(s.onlyScopes) > 0 || s.name == profile.Default:
+	case s.envToken || s.name == profile.Default || (refusesScope(err) && s.limitedCannotFix(err)):
 		return err
 	}
 	// kubectl runs this with the pinned profile, which the user's shell may not select.
@@ -158,7 +163,7 @@ func (a *App) k8sKubeconfig() *cobra.Command {
 				if hr.StatusCode != http.StatusOK || len(body) == 0 {
 					return fmt.Errorf("HTTP %d with no kubeconfig", hr.StatusCode)
 				}
-				out, err := rewriteKubeconfig(body, a.exe(), id, s.endpoint, s.name)
+				out, err := rewriteKubeconfig(body, a.exe(), id, s.endpoint, s.name, s.tokenProfile)
 				if err != nil {
 					return err
 				}
@@ -182,7 +187,7 @@ var credentialFields = []string{"token", "tokenFile", "client-certificate", "cli
 // credentialFields is refused, so the output never carries a credential, and so
 // is a kubeconfig with no exec user: kubectl would sign in some other way
 // than this command says.
-func rewriteKubeconfig(kubeconfig []byte, exe, id, endpoint, pinned string) ([]byte, error) {
+func rewriteKubeconfig(kubeconfig []byte, exe, id, endpoint, pinned string, savedToken bool) ([]byte, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal(kubeconfig, &doc); err != nil {
 		return nil, fmt.Errorf("reading the kubeconfig: %w", err)
@@ -215,7 +220,7 @@ func rewriteKubeconfig(kubeconfig []byte, exe, id, endpoint, pinned string) ([]b
 			"args":            []string{"k8s", "token", id},
 			"env":             env,
 			"interactiveMode": "Never",
-			"installHint":     execInstallHint(exe, pinned),
+			"installHint":     execInstallHint(exe, pinned, savedToken),
 		}
 		rewritten++
 	}

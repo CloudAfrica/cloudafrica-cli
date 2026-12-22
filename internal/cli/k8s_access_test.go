@@ -225,7 +225,7 @@ func TestK8sKubeconfigManagedVPN(t *testing.T) {
 }
 
 func TestRewriteKubeconfigUsesTheRunName(t *testing.T) {
-	out, err := rewriteKubeconfig([]byte(fakeapi.Kubeconfig("k-1", "https://x:6443")), "cloudafrica", "k-1", DefaultEndpoint, "")
+	out, err := rewriteKubeconfig([]byte(fakeapi.Kubeconfig("k-1", "https://x:6443")), "cloudafrica", "k-1", DefaultEndpoint, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestRewriteKubeconfigUsesTheRunName(t *testing.T) {
 
 func TestRewriteKubeconfigRefusesOneWithNoExecUser(t *testing.T) {
 	in := "apiVersion: v1\nkind: Config\nusers:\n- name: u\n  user: {}\n"
-	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, ""); err == nil || !strings.Contains(err.Error(), "no exec user") {
+	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "", false); err == nil || !strings.Contains(err.Error(), "no exec user") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -297,7 +297,7 @@ users:
     exec:
       command: sh
 `
-	out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "")
+	out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ users:
 // A field that holds no credential, as a serialiser may emit, is kept.
 func TestRewriteKubeconfigKeepsANonCredentialField(t *testing.T) {
 	in := "users:\n- name: a\n  user:\n    exec:\n      command: sh\n    extensions: []\n"
-	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, ""); err != nil {
+	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "", false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -331,7 +331,7 @@ func TestRewriteKubeconfigRefusesAUserWithACredential(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := "users:\n- name: a\n  user:\n    exec:\n      command: sh\n- name: b\n  user:\n" + user
-			out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "")
+			out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "", false)
 			if err == nil || !strings.Contains(err.Error(), "user b carries") || out != nil {
 				t.Errorf("err %v out %s", err, out)
 			}
@@ -390,10 +390,17 @@ func TestK8sKubeconfigOfANamedProfile(t *testing.T) {
 	}{
 		"elevated":   {&fakeapi.Grant{Scopes: append([]string{}, defaultScopes...), Elevated: true}, ExitOK},
 		"unelevated": {protected(), ExitStepUp},
+		"limited":    {protected(), ExitStepUp},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
-			h.seed("work", c.grant, time.Now().Add(time.Hour))
+			p := h.seed("work", c.grant, time.Now().Add(time.Hour))
+			if name == "limited" {
+				p.OnlyScopes = defaultScopes
+				if err := h.store.Save("work", p); err != nil {
+					t.Fatal(err)
+				}
+			}
 			h.mustRun("k8s", "kubeconfig", "k-1", "--profile", "work", "-o", "json")
 			e := parseKubeconfig(t, h.stdout.Bytes()).Users[0].User.Exec
 			for _, v := range e.Env {
@@ -421,5 +428,17 @@ func TestK8sTokenFromASavedTokenNeverSaysToCreateOne(t *testing.T) {
 	}
 	if s := h.stderr.String(); !strings.Contains(s, "holds a saved API token") || strings.Contains(s, "service-tokens create") {
 		t.Errorf("stderr %q", s)
+	}
+}
+
+// A saved token cannot be elevated, so its kubeconfig never says to.
+func TestK8sKubeconfigOfASavedToken(t *testing.T) {
+	h := newHarness(t)
+	h.stdin = "cak_protected\n"
+	h.mustRun("auth", "login", "--with-token", "--profile", "bot")
+	h.mustRun("k8s", "kubeconfig", "k-1", "--profile", "bot", "-o", "json")
+	hint := parseKubeconfig(t, h.stdout.Bytes()).Users[0].User.Exec.Hint
+	if strings.Contains(hint, "auth elevate") || !strings.Contains(hint, "Write this kubeconfig again") {
+		t.Errorf("hint %q", hint)
 	}
 }

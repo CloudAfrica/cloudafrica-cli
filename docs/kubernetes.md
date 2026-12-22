@@ -48,7 +48,9 @@ Running it again after an upgrade finishes starts the next one, if there is a ne
 the downloaded `sh -c curl` command, so it also works on native Windows. It holds no credential. kubectl
 runs `ca k8s token` whenever it needs a token: that mints a 15-minute cluster-admin token. Only an
 account owner or admin can get one, with `protected:compute`. A service account cannot. The kubeconfig
-pins `CLOUDAFRICA_ENDPOINT` to the API it came from. With a sign-in it also pins `CLOUDAFRICA_PROFILE`.
+pins `CLOUDAFRICA_ENDPOINT` to the API it came from. It also pins `CLOUDAFRICA_PROFILE` to the profile that fetched it, so add `--profile <name>` to
+`ca auth elevate` for a profile other than `default`. A saved API token profile cannot get a cluster
+token.
 
 With a `ca auth login` sign-in:
 
