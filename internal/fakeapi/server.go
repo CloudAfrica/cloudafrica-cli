@@ -710,7 +710,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !g.Has("protected:compute"):
 			insufficientScope(w, "protected:compute")
-		case !strings.HasPrefix(tok, "cak_"): // only a person's own API token mints
+		case strings.HasPrefix(tok, "cak_protected_service"): // a service account cannot mint
 			problem(w, 404, "not-found", "Not found", nil)
 		case s.unpaired(g):
 			problem(w, 403, "not-paired", "Client not paired", nil)

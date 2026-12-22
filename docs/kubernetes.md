@@ -46,23 +46,29 @@ Running it again after an upgrade finishes starts the next one, if there is a ne
 
 `ca k8s kubeconfig` prints the cluster's kubeconfig with its user set to run `ca k8s token`, in place of
 the downloaded `sh -c curl` command, so it also works on native Windows. It holds no credential. kubectl
-runs `ca k8s token` whenever it needs a token: that mints a 15-minute cluster-admin token and needs
-`CLOUDAFRICA_TOKEN` set to the personal API token of an account owner or admin, with
-`protected:compute`, and `CLOUDAFRICA_ELEVATION`
-paired with it (see [Pairing a personal token](auth.md#pairing-a-personal-token)). Neither a
-`ca auth login` sign-in nor a service account can mint a cluster token. The kubeconfig pins
-`CLOUDAFRICA_ENDPOINT` to the API it came from.
+runs `ca k8s token` whenever it needs a token: that mints a 15-minute cluster-admin token. Only an
+account owner or admin can get one, with `protected:compute`. A service account cannot. The kubeconfig
+pins `CLOUDAFRICA_ENDPOINT` to the API it came from. With a sign-in it also pins `CLOUDAFRICA_PROFILE`.
 
-kubectl stops working when the pairing's [elevation window](auth.md#protected-actions) ends, even
-mid-session. Run `ca auth elevate` again with `CLOUDAFRICA_ELEVATION` still set, and kubectl works
-again.
+With a `ca auth login` sign-in:
+
+```sh
+ca auth elevate
+ca k8s kubeconfig <id> > prod.kubeconfig
+KUBECONFIG=prod.kubeconfig kubectl get nodes
+```
+
+With your own API token, set `CLOUDAFRICA_TOKEN` and the `CLOUDAFRICA_ELEVATION`
+[paired with it](auth.md#pairing-a-personal-token):
 
 ```sh
 export CLOUDAFRICA_TOKEN=cak_...
 CLOUDAFRICA_ELEVATION=$(ca auth elevate) || exit
 export CLOUDAFRICA_ELEVATION
-ca k8s kubeconfig <id> > prod.kubeconfig
-KUBECONFIG=prod.kubeconfig kubectl get nodes
 ```
+
+kubectl stops working when the [elevation window](auth.md#protected-actions) ends, even mid-session.
+Run `ca auth elevate` again, with `CLOUDAFRICA_ELEVATION` still set if you use a token, and
+kubectl works again.
 
 Every flag is in `ca k8s <command> --help`.

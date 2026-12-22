@@ -45,30 +45,22 @@ func TestK8sTokenPrintsTheExecCredential(t *testing.T) {
 	}
 }
 
-// Without CLOUDAFRICA_TOKEN the CLI refuses before calling the API, which
-// would answer an unexplained 404, and never says to sign in: a sign-in
-// cannot mint.
-func TestK8sTokenWithoutAnEnvTokenRefusesWithoutCalling(t *testing.T) {
-	for name, setup := range map[string]func(t *testing.T) *harness{
-		"signed in":   elevated,
-		"no sign-in":  newHarness,
-		"blank token": func(t *testing.T) *harness { h := newHarness(t); h.env["CLOUDAFRICA_TOKEN"] = " "; return h },
-		"signed in elsewhere": func(t *testing.T) *harness {
-			h := elevated(t)
-			h.env["CLOUDAFRICA_ENDPOINT"] = "https://elsewhere.example"
-			return h
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h := setup(t)
-			if code := h.run("k8s", "token", "k-1"); code != ExitUsage {
-				t.Fatalf("exit %d, stderr %s", code, h.stderr)
-			}
-			if !strings.Contains(h.stderr.String(), errTokenNeedsPAT.Error()) || strings.Contains(h.stderr.String(), "run `ca auth login`") ||
-				h.stdout.Len() != 0 || len(h.fake.TokenIdemKeys) != 0 {
-				t.Errorf("stderr %q stdout %q calls %d", h.stderr, h.stdout, len(h.fake.TokenIdemKeys))
-			}
-		})
+// A sign-in mints without CLOUDAFRICA_TOKEN once it is elevated.
+func TestK8sTokenFromAnElevatedSignIn(t *testing.T) {
+	h := elevated(t)
+	h.mustRun("k8s", "token", "k-1")
+	if !strings.Contains(h.stdout.String(), fakeapi.ClusterToken("k-1")) {
+		t.Errorf("stdout %q", h.stdout)
+	}
+}
+
+func TestK8sTokenFromAnUnelevatedSignInIsStepUp(t *testing.T) {
+	h := signedIn(t)
+	if code := h.run("k8s", "token", "k-1"); code != ExitStepUp {
+		t.Fatalf("exit %d, stderr %s", code, h.stderr)
+	}
+	if strings.Contains(h.stderr.String(), "CLOUDAFRICA_TOKEN") || h.stdout.Len() != 0 {
+		t.Errorf("stderr %q stdout %q", h.stderr, h.stdout)
 	}
 }
 
@@ -85,8 +77,7 @@ func TestK8sTokenUnpairedTokenGetsThePairingHint(t *testing.T) {
 
 func TestK8sTokenNotFoundNamesWhoCanMint(t *testing.T) {
 	h := newHarness(t)
-	access, _ := h.fake.IssueRefresh(&fakeapi.Grant{Scopes: append([]string{}, defaultScopes...), Elevated: true})
-	h.env["CLOUDAFRICA_TOKEN"] = access
+	h.env["CLOUDAFRICA_TOKEN"] = "cak_protected_service"
 	if code := h.run("k8s", "token", "k-1"); code != ExitAPI {
 		t.Fatalf("exit %d, stderr %s", code, h.stderr)
 	}
@@ -96,7 +87,7 @@ func TestK8sTokenNotFoundNamesWhoCanMint(t *testing.T) {
 }
 
 // A refused or under-scoped token gets a remedy on the token path, never
-// `ca auth login`, which cannot mint.
+// `ca auth login`, which cannot fix a bad token.
 func TestK8sTokenRefusalsNameTheTokenRemedy(t *testing.T) {
 	for token, c := range map[string]struct {
 		code int
@@ -204,7 +195,8 @@ func TestK8sKubeconfigRunsCaK8sToken(t *testing.T) {
 		e.Mode != "Never" || !strings.Contains(e.Hint, "CLOUDAFRICA_ELEVATION") {
 		t.Errorf("exec = %+v", e)
 	}
-	if len(e.Env) != 1 || e.Env[0]["name"] != "CLOUDAFRICA_ENDPOINT" || e.Env[0]["value"] != h.fake.URL {
+	if len(e.Env) != 2 || e.Env[0]["name"] != "CLOUDAFRICA_ENDPOINT" || e.Env[0]["value"] != h.fake.URL ||
+		e.Env[1]["name"] != "CLOUDAFRICA_PROFILE" || e.Env[1]["value"] != "default" {
 		t.Errorf("env = %v", e.Env)
 	}
 	if d.Clusters[0].Cluster.Server != "https://prod.k8s.example:6443" || d.Clusters[0].Cluster.CA != "Q0E=" ||
@@ -232,7 +224,7 @@ func TestK8sKubeconfigManagedVPN(t *testing.T) {
 }
 
 func TestRewriteKubeconfigUsesTheRunName(t *testing.T) {
-	out, err := rewriteKubeconfig([]byte(fakeapi.Kubeconfig("k-1", "https://x:6443")), "cloudafrica", "k-1", DefaultEndpoint)
+	out, err := rewriteKubeconfig([]byte(fakeapi.Kubeconfig("k-1", "https://x:6443")), "cloudafrica", "k-1", DefaultEndpoint, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +235,7 @@ func TestRewriteKubeconfigUsesTheRunName(t *testing.T) {
 
 func TestRewriteKubeconfigRefusesOneWithNoExecUser(t *testing.T) {
 	in := "apiVersion: v1\nkind: Config\nusers:\n- name: u\n  user: {}\n"
-	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint); err == nil || !strings.Contains(err.Error(), "no exec user") {
+	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, ""); err == nil || !strings.Contains(err.Error(), "no exec user") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -304,7 +296,7 @@ users:
     exec:
       command: sh
 `
-	out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint)
+	out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +316,7 @@ users:
 // A field that holds no credential, as a serialiser may emit, is kept.
 func TestRewriteKubeconfigKeepsANonCredentialField(t *testing.T) {
 	in := "users:\n- name: a\n  user:\n    exec:\n      command: sh\n    extensions: []\n"
-	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint); err != nil {
+	if _, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -338,7 +330,7 @@ func TestRewriteKubeconfigRefusesAUserWithACredential(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := "users:\n- name: a\n  user:\n    exec:\n      command: sh\n- name: b\n  user:\n" + user
-			out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint)
+			out, err := rewriteKubeconfig([]byte(in), "ca", "k-1", DefaultEndpoint, "")
 			if err == nil || !strings.Contains(err.Error(), "user b carries") || out != nil {
 				t.Errorf("err %v out %s", err, out)
 			}
@@ -358,5 +350,20 @@ func TestExeName(t *testing.T) {
 		if got := exeName(argv0); got != want {
 			t.Errorf("exeName(%q) = %q, want %q", argv0, got, want)
 		}
+	}
+}
+
+// kubectl runs the exec entry in its own environment, so a sign-in's
+// kubeconfig names its profile and an API token's does not.
+func TestK8sKubeconfigPinsTheSignInProfile(t *testing.T) {
+	signIn := elevated(t)
+	signIn.mustRun("k8s", "kubeconfig", "k-1")
+	if !strings.Contains(signIn.stdout.String(), "CLOUDAFRICA_PROFILE") {
+		t.Errorf("sign-in kubeconfig %s", signIn.stdout)
+	}
+	token := pairedToken(t)
+	token.mustRun("k8s", "kubeconfig", "k-1")
+	if strings.Contains(token.stdout.String(), "CLOUDAFRICA_PROFILE") {
+		t.Errorf("token kubeconfig %s", token.stdout)
 	}
 }
