@@ -4,7 +4,7 @@ Store a note
 
 ### Synopsis
 
-Stores a note that you own. The status is STORED, or DUPLICATE when a note of yours, or a convention, means nearly the same: the id then names that one and nothing is stored. Text that cannot be embedded is not checked. In a curated store a convention comes back PROPOSED: a store admin decides it. Content that looks like a credential is refused. Set attributes with --data.
+Stores a note that you own. The status is STORED, or DUPLICATE when a note of yours, or a convention, means nearly the same: the id then names that one and nothing is stored. Text that cannot be embedded is not checked. In a curated store a convention comes back PROPOSED: a store admin decides it. Content that looks like a credential is refused. Set attributes with --data. --repo-key files the note under a repo, as a ref such as `repo:github.com/acme/app`.
 
 Some fields of the request body have no flag; set them with --data.
 
@@ -27,6 +27,7 @@ ca memory-stores records create [flags]
   -h, --help                  help for create
       --memory-store string   the memory store's name or id (required)
       --ref stringArray       what the note refers to (repeat the flag for each value)
+      --repo-key string       the git remote as host/path, stored as a repo: ref
       --subject string        what or whom the note is about
       --tag stringArray       a tag (repeat the flag for each value)
       --visibility string     who reads it (STORE when left out); a service token cannot write PRIVATE (one of: STORE, PRIVATE)
