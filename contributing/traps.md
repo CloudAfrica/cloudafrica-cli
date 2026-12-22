@@ -134,7 +134,11 @@ Author misses the PR review caught. Check these before opening a PR.
 - **Compare endpoints with `sameOrigin`, never `==`.** A raw string compare dropped the stored account when the
   host was spelled in another case (Copilot, #18).
 - **A hint that names a command names the selected profile too** (`--profile <name>`), or following it acts on
-  `default` (Copilot, #18).
+  `default` (Copilot, #18). Missed again in #60, where a kubeconfig began to pin a profile: walk each
+  profile kind (default, named, `--only-scope`, saved token) through every hint the command can print,
+  including those from `errors.go` and `auth.go`. Tell: a test that only seeds `default`.
+- **Removing a client-side refusal opens every credential kind to that call.** Check what each one is
+  told when the API refuses it (#60: a saved token was told to create a new token that could never work).
 - **`access_denied` is also a user pressing Deny**; word a refusal neutrally rather than as "the page refused" (#18).
 - **A test of a rejected sign-in asserts which grant was revoked** (the new one, not the profile's), and the
   warning when the revoke fails (Copilot, #18).
