@@ -15,6 +15,9 @@ type Post struct {
 	Team     string `json:"team"`
 	Ticket   string `json:"ticket"`
 	Tier     string `json:"tier"`
+
+	// AuthorHandle is what `to` takes to answer the writer's session. It is empty when the server gives none.
+	AuthorHandle string `json:"authorHandle"`
 }
 
 // Agent is what the hooks read of a session in a feed.
@@ -57,7 +60,11 @@ func clean(s string) string {
 func shortID(id string) string { return id[:min(len(id), 8)] }
 
 func line(p Post) string {
-	parts := []string{p.Author, p.Kind}
+	author := p.Author
+	if p.AuthorHandle != "" {
+		author += " (session:" + p.AuthorHandle + ")"
+	}
+	parts := []string{author, p.Kind}
 	if p.Team != "" {
 		parts = append(parts, "team "+p.Team)
 	}
