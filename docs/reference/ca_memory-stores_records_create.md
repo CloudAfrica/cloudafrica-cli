@@ -4,7 +4,7 @@ Store a note
 
 ### Synopsis
 
-Stores a note that you own. The status is STORED, or DUPLICATE when a note of yours, or a convention, means nearly the same: the id then names that one and nothing is stored. Text that cannot be embedded is not checked. In a curated store a convention comes back PROPOSED: a store admin decides it. Content that looks like a credential is refused. Set attributes with --data. --repo-key files the note under a repo: its ref is repo:<repoKey>.
+Stores a note that you own. The status is STORED, or DUPLICATE when a note of yours, or a convention, means nearly the same: the id then names that one and nothing is stored. Text that cannot be embedded is not checked. In a curated store a convention comes back PROPOSED: a store admin decides it. Content that looks like a credential is refused. Set attributes with --data. --repo-key files the note under a repo, as a ref such as `repo:github.com/acme/app`.
 
 Some fields of the request body have no flag; set them with --data.
 
