@@ -214,3 +214,4 @@ Author misses the PR review caught. Check these before opening a PR.
 - **cobra reads nil args as `os.Args[1:]`.** An API that takes argv turns nil into an empty slice, and a test passes nil (#50).
 - **An invariant in a field comment is enforced by the constructor, or removed.** `Version` was documented
   without a leading `v` and accepted one (#50).
+- **A new field read from a response is tested by decoding JSON.** A test that builds the struct directly passes with a misspelled tag, and an optional field then stays empty without an error.
