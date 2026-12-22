@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"sigs.k8s.io/yaml"
 
@@ -54,7 +55,7 @@ func TestK8sTokenFromAnElevatedSignIn(t *testing.T) {
 	}
 }
 
-func TestK8sTokenFromAnUnelevatedSignInIsStepUp(t *testing.T) {
+func TestK8sTokenFromASignInWithoutTheScopeIsStepUp(t *testing.T) {
 	h := signedIn(t)
 	if code := h.run("k8s", "token", "k-1"); code != ExitStepUp {
 		t.Fatalf("exit %d, stderr %s", code, h.stderr)
@@ -365,5 +366,60 @@ func TestK8sKubeconfigPinsTheSignInProfile(t *testing.T) {
 	token.mustRun("k8s", "kubeconfig", "k-1")
 	if strings.Contains(token.stdout.String(), "CLOUDAFRICA_PROFILE") {
 		t.Errorf("token kubeconfig %s", token.stdout)
+	}
+}
+
+func TestK8sTokenFromAnUnelevatedSignInSaysNotPaired(t *testing.T) {
+	h := newHarness(t)
+	h.seed("default", protected(), time.Now().Add(time.Hour))
+	if code := h.run("k8s", "token", "k-1"); code != ExitStepUp {
+		t.Fatalf("exit %d, stderr %s", code, h.stderr)
+	}
+	if s := h.stderr.String(); !strings.Contains(s, "not paired for it") || strings.Contains(s, "--profile") ||
+		h.stdout.Len() != 0 {
+		t.Errorf("stderr %q stdout %q", s, h.stdout)
+	}
+}
+
+// The kubeconfig of a named profile mints with that profile's sign-in, and a
+// refusal names the profile.
+func TestK8sKubeconfigOfANamedProfile(t *testing.T) {
+	for name, c := range map[string]struct {
+		grant *fakeapi.Grant
+		code  int
+	}{
+		"elevated":   {&fakeapi.Grant{Scopes: append([]string{}, defaultScopes...), Elevated: true}, ExitOK},
+		"unelevated": {protected(), ExitStepUp},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.seed("work", c.grant, time.Now().Add(time.Hour))
+			h.mustRun("k8s", "kubeconfig", "k-1", "--profile", "work", "-o", "json")
+			e := parseKubeconfig(t, h.stdout.Bytes()).Users[0].User.Exec
+			for _, v := range e.Env {
+				h.env[v["name"]] = v["value"]
+			}
+			if h.env["CLOUDAFRICA_PROFILE"] != "work" || !strings.Contains(e.Hint, "auth elevate --profile work") {
+				t.Fatalf("exec = %+v", e)
+			}
+			if code := h.run(e.Args...); code != c.code {
+				t.Fatalf("exit %d, stderr %s", code, h.stderr)
+			}
+			if c.code != ExitOK && !strings.Contains(h.stderr.String(), "add `--profile work`") {
+				t.Errorf("stderr %q", h.stderr)
+			}
+		})
+	}
+}
+
+func TestK8sTokenFromASavedTokenNeverSaysToCreateOne(t *testing.T) {
+	h := newHarness(t)
+	h.stdin = "cak_protected\n"
+	h.mustRun("auth", "login", "--with-token")
+	if code := h.run("k8s", "token", "k-1"); code != ExitStepUp {
+		t.Fatalf("exit %d, stderr %s", code, h.stderr)
+	}
+	if s := h.stderr.String(); !strings.Contains(s, "holds a saved API token") || strings.Contains(s, "service-tokens create") {
+		t.Errorf("stderr %q", s)
 	}
 }
