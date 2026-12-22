@@ -16,7 +16,8 @@ type Post struct {
 	Ticket   string `json:"ticket"`
 	Tier     string `json:"tier"`
 
-	// AuthorHandle is what `to` takes to answer the writer's session. It is empty when the server gives none.
+	// AuthorHandle is the writer's session handle: `to` takes it as session:<handle>. It is empty when the server
+	// gives none.
 	AuthorHandle string `json:"authorHandle"`
 }
 
