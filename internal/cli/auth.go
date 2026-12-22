@@ -581,7 +581,7 @@ func (a *App) elevateSignIn(ctx context.Context, s *session) error {
 	if s.scope != "" && !slices.ContainsFunc(strings.Fields(s.scope), func(sc string) bool {
 		return strings.HasPrefix(sc, "protected:")
 	}) {
-		h := "Run `ca auth login` and tick the protected: scopes on the consent page."
+		h := "Run `" + profileCmd("ca auth login", s.name) + "` and tick the protected: scopes on the consent page."
 		if len(s.onlyScopes) > 0 {
 			h = "Profile " + s.name + " is limited to " + strings.Join(s.onlyScopes, " ") + ", so it cannot be paired. " +
 				"Use another profile, or add a protected: scope with `" +
