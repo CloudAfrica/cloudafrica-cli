@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
@@ -350,5 +351,25 @@ func TestChannelWatchPrintsPostsAndEndsItsSession(t *testing.T) {
 	h.mustRun("channel", "watch", "--client-session", "cs9")
 	if !strings.HasSuffix(h.sent(), "DELETE /v1/channel/sessions/cs9") {
 		t.Errorf("an interrupted watcher did not end its session: %s", h.sent())
+	}
+}
+
+func TestChannelWatchStopsWhenTheRepoMapNoLongerSendsItsAccount(t *testing.T) {
+	h, _ := channel(t)
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"busy"}`}
+	slept := 0
+	// The map changes while the watcher waits to try again.
+	h.hookSleep = func(context.Context, time.Duration) error {
+		if slept++; slept > 1 {
+			return context.Canceled
+		}
+		return channelhook.Config{Repos: map[string]channelhook.Account{"*": {None: true}}}.Save(h.store.Dir)
+	}
+	if h.run("channel", "watch", "--client-session", "cs9") == 0 {
+		t.Error("watch went on after the repo map changed")
+	}
+	want := []string{sessionsRoute, waitRoute, "DELETE /v1/channel/sessions/cs9"}
+	if h.sent() != strings.Join(want, "\n") || !strings.Contains(h.stderr.String(), "repo map") {
+		t.Errorf("sent %s, stderr %s", h.sent(), h.stderr)
 	}
 }

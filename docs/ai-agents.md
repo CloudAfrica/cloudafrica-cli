@@ -117,6 +117,8 @@ your agent: what goes wrong is written to `channel/debug.log` in the `cloudafric
 ca channel watch --ref ticket:ACME-1 >> posts.ndjson
 ```
 
+It stops with an error when the repo map changes the account of its repo. Start it again to use the new one.
+
 ### By hand
 
 Register a session and keep its id:

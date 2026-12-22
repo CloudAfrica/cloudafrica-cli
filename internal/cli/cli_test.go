@@ -44,6 +44,8 @@ type harness struct {
 	exe        string
 	goos       string
 	dir        string
+	// hookSleep replaces the default hook sleep, which ends the loop it is in.
+	hookSleep func(context.Context, time.Duration) error
 	// staffUpdate makes the app the staff edition.
 	staffUpdate func(ctx context.Context, args []string) int
 }
@@ -86,9 +88,13 @@ func (h *harness) run(args ...string) int {
 	if h.failStdout {
 		stdout = failWriter{}
 	}
+	sleep := h.hookSleep
+	if sleep == nil {
+		sleep = func(context.Context, time.Duration) error { return context.Canceled }
+	}
 	h.app = &App{
 		Dir:          h.dir,
-		HookSleep:    func(context.Context, time.Duration) error { return context.Canceled },
+		HookSleep:    sleep,
 		Version:      "0.1.0",
 		Stdout:       stdout,
 		Stderr:       h.stderr,

@@ -18,6 +18,8 @@ import (
 type Watcher struct {
 	Call  Call
 	Sleep func(context.Context, time.Duration) error
+	// Check, when set, runs before each wait; its error ends the watch.
+	Check func() error
 	// Session is the registration: clientSession, team, ticket, repo, branch. A missing clientSession is made.
 	Session map[string]any
 	Refs    []string
@@ -68,6 +70,11 @@ func (w Watcher) Run(ctx context.Context) error {
 	enc.SetEscapeHTML(false)
 	backoff := 5 * time.Second
 	for ctx.Err() == nil {
+		if w.Check != nil {
+			if err := w.Check(); err != nil {
+				return err
+			}
+		}
 		var waited struct {
 			Posts             []json.RawMessage
 			Outcome           string

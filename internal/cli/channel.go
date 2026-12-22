@@ -78,6 +78,26 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 	return nil
 }
 
+// stillMapped returns a check that the repo map still gives key the account it gives now. A command that runs
+// on needs it, since the map can change under it.
+func (a *App) stillMapped(key string) (func() error, error) {
+	config, err := channelhook.LoadConfig(a.Store.Dir)
+	if err != nil {
+		return nil, err
+	}
+	acct, _ := config.Match(key)
+	return func() error {
+		config, err := channelhook.LoadConfig(a.Store.Dir)
+		if err != nil {
+			return err
+		}
+		if now, ok := config.Match(key); !ok || now != acct {
+			return usageErr(errors.New("the repo map changed for this repo, so watch stopped; start it again"))
+		}
+		return a.sameAccount(acct)
+	}, nil
+}
+
 // sameAccount refuses a map entry whose profile has since been signed in to another account.
 func (a *App) sameAccount(acct channelhook.Account) error {
 	p, err := a.Store.Load(acct.Profile)
@@ -271,12 +291,16 @@ func (a *App) channelWatch() *cobra.Command {
 				}
 				team = config.Team(cmd.Context(), co)
 			}
+			check, err := a.stillMapped(co.Key)
+			if err != nil {
+				return err
+			}
 			return a.withSession(cmd.Context(), func(s *session) error {
 				sleep := a.HookSleep
 				if sleep == nil {
 					sleep = sleepFor
 				}
-				return channelhook.Watcher{Call: caller(s), Sleep: sleep, Refs: refs, Out: a.Stdout, Err: a.Stderr,
+				return channelhook.Watcher{Call: caller(s), Sleep: sleep, Check: check, Refs: refs, Out: a.Stdout, Err: a.Stderr,
 					Session: map[string]any{"clientSession": clientSession, "team": team, "ticket": ticket,
 						"repo": co.Key, "branch": co.Branch}}.Run(cmd.Context())
 			})
