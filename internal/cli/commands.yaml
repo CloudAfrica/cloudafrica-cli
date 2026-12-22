@@ -356,7 +356,7 @@ operations:
     atLeastOne: [ref, client-session]
     example: ca channel feed --ref ticket:ACME-1
   readChannelInbox:
-    apiText: "60d4f283f8f9"
+    apiText: "17efd05b3c1d"
     long: >-
       Shows posts addressed to you or your team. Without --client-session it first registers a new session
       and names it on stderr (in JSON output, under session): keep the id and pass it on every later channel
