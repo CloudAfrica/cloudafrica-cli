@@ -354,22 +354,41 @@ func TestChannelWatchPrintsPostsAndEndsItsSession(t *testing.T) {
 	}
 }
 
-func TestChannelWatchStopsWhenTheRepoMapNoLongerSendsItsAccount(t *testing.T) {
-	h, _ := channel(t)
-	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"busy"}`}
-	slept := 0
-	// The map changes while the watcher waits to try again.
-	h.hookSleep = func(context.Context, time.Duration) error {
-		if slept++; slept > 1 {
-			return context.Canceled
-		}
-		return channelhook.Config{Repos: map[string]channelhook.Account{"*": {None: true}}}.Save(h.store.Dir)
-	}
-	if h.run("channel", "watch", "--client-session", "cs9") == 0 {
-		t.Error("watch went on after the repo map changed")
-	}
-	want := []string{sessionsRoute, waitRoute, "DELETE /v1/channel/sessions/cs9"}
-	if h.sent() != strings.Join(want, "\n") || !strings.Contains(h.stderr.String(), "repo map") {
-		t.Errorf("sent %s, stderr %s", h.sent(), h.stderr)
+func TestChannelWatchStopsWhenItsAccountChanges(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*harness) error
+		says   string
+	}{
+		"the map sends nothing": {func(h *harness) error {
+			return channelhook.Config{Repos: map[string]channelhook.Account{"*": {None: true}}}.Save(h.store.Dir)
+		}, "repo map"},
+		"the profile is signed in elsewhere": {func(h *harness) error {
+			p, err := h.store.Load("default")
+			if err != nil {
+				return err
+			}
+			p.AccountID = "acc-2"
+			return h.store.Save("default", p)
+		}, "no longer signed in"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := channel(t)
+			h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"busy"}`}
+			slept := 0
+			// The change happens while the watcher waits to try again.
+			h.hookSleep = func(context.Context, time.Duration) error {
+				if slept++; slept > 1 {
+					return context.Canceled
+				}
+				return tc.change(h)
+			}
+			if h.run("channel", "watch", "--client-session", "cs9") == 0 {
+				t.Error("watch went on after its account changed")
+			}
+			want := []string{sessionsRoute, waitRoute, "DELETE /v1/channel/sessions/cs9"}
+			if h.sent() != strings.Join(want, "\n") || !strings.Contains(h.stderr.String(), tc.says) {
+				t.Errorf("sent %s, stderr %s", h.sent(), h.stderr)
+			}
+		})
 	}
 }

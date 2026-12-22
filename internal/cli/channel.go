@@ -78,14 +78,10 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 	return nil
 }
 
-// stillMapped returns a check that the repo map still gives key the account it gives now. A command that runs
-// on needs it, since the map can change under it.
-func (a *App) stillMapped(key string) (func() error, error) {
-	config, err := channelhook.LoadConfig(a.Store.Dir)
-	if err != nil {
-		return nil, err
-	}
-	acct, _ := config.Match(key)
+// stillMapped returns a check that the repo map still gives key the account this command is pinned to. A
+// command that runs on needs it, since the map can change under it.
+func (a *App) stillMapped(key string) func() error {
+	acct := channelhook.Account{Profile: a.profileFlag, AccountID: a.pinnedAccount}
 	return func() error {
 		config, err := channelhook.LoadConfig(a.Store.Dir)
 		if err != nil {
@@ -95,7 +91,7 @@ func (a *App) stillMapped(key string) (func() error, error) {
 			return usageErr(errors.New("the repo map changed for this repo, so watch stopped; start it again"))
 		}
 		return a.sameAccount(acct)
-	}, nil
+	}
 }
 
 // sameAccount refuses a map entry whose profile has since been signed in to another account.
@@ -291,10 +287,7 @@ func (a *App) channelWatch() *cobra.Command {
 				}
 				team = config.Team(cmd.Context(), co)
 			}
-			check, err := a.stillMapped(co.Key)
-			if err != nil {
-				return err
-			}
+			check := a.stillMapped(co.Key)
 			return a.withSession(cmd.Context(), func(s *session) error {
 				sleep := a.HookSleep
 				if sleep == nil {

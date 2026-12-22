@@ -28,7 +28,7 @@ type Watcher struct {
 }
 
 // Run registers, then writes each delivered post as one JSON line until ctx ends, another watcher replaces
-// this one or the API refuses the session. It ends the session unless another watcher took it over. JSON
+// this one, the API refuses the session or Check fails. It ends the session unless another watcher took it over. JSON
 // keeps another agent's text inside its own field.
 func (w Watcher) Run(ctx context.Context) error {
 	h := &run{Runner: Runner{Sleep: w.Sleep}, call: w.Call}
