@@ -38,6 +38,7 @@ ca [flags]
 * [ca service-tokens](ca_service-tokens.md)	 - Manage service-account tokens
 * [ca ssh-keys](ca_ssh-keys.md)	 - Manage SSH keys
 * [ca support](ca_support.md)	 - Raise and follow support tickets
+* [ca teams](ca_teams.md)	 - Manage teams of people and service tokens
 * [ca transactions](ca_transactions.md)	 - List invoices and credit notes
 * [ca update](ca_update.md)	 - Update ca to the latest release
 * [ca version](ca_version.md)	 - Print the version

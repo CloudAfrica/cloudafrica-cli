@@ -1,6 +1,6 @@
 # Account, team and billing
 
-The account, its projects and members, billing, and the activity log. Every command is in the
+The account, its projects, members and teams, billing, and the activity log. Every command is in the
 [reference](reference/ca.md).
 
 ## Account
@@ -57,6 +57,25 @@ For example, inviting an operator:
 
 ```sh
 ca members create --email jo@example.com --role operator
+```
+
+## Teams
+
+A team groups people and service tokens of the account. `ca teams list` shows the teams, and `ca teams create` makes one. `ca teams members list` shows who is in a team, and `ca teams members add` and `ca teams members remove` change that.
+
+A new team has no members, not even you. Only members can read a closed team's content: `--closed` creates one. Deleting a team, and opening or closing an existing one, is done in the portal.
+
+An owner or admin sees every team, and anyone else sees open teams and their own. A service token sees open teams only, and cannot list a team's members.
+
+A team is named by name or id. A member is given by id: `--user` takes the user id that `ca members list` shows, not an email, and `--service-token` the id that `ca service-tokens list` shows. Adding someone already in the team changes nothing. Removing someone who is not in it is refused.
+
+`create`, `add` and `remove` need an owner or admin signed in as a person, with the `protected:team` scope: `ca auth login --scope protected:team`. A service token is refused.
+
+For example, creating a closed team and adding a person to it:
+
+```sh
+ca teams create --name platform --closed
+ca teams members add --team platform --user usr_4ieopygwn6
 ```
 
 ## Billing
