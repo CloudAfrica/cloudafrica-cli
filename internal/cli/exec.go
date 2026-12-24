@@ -305,7 +305,10 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		return usageErr(err)
 	}
 	if len(op.AtLeastOne) > 0 && !atLeastOneGiven(op, f, body) {
-		return usageErr(fmt.Errorf("give %s", orList(op.AtLeastOne)))
+		return usageErr(fmt.Errorf("give %s", orList(op.AtLeastOne, len(op.Exclusive) > 1)))
+	}
+	if err := oneTeamMember(op.OperationID, body); err != nil {
+		return usageErr(err)
 	}
 	if op.List && r.cursor != "" && r.limit == 0 {
 		return usageErr(errors.New("--cursor needs --limit"))
@@ -360,7 +363,8 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		}
 	}
 	if op.Confirm && !r.yes {
-		if !a.confirm(cmp.Or(memoryQuestion(op.OperationID, query, targets), confirmQuestion(op, targets))) {
+		if !a.confirm(cmp.Or(memoryQuestion(op.OperationID, query, targets),
+			teamQuestion(op.OperationID, body, targets), confirmQuestion(op, targets))) {
 			return errors.New("cancelled")
 		}
 	}
@@ -458,10 +462,14 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	return missingSecret(op.OperationID, name, resp)
 }
 
-func orList(flags []string) string {
+// orList names the flags to give; exclusive ones cannot be given together.
+func orList(flags []string, exclusive bool) string {
 	q := make([]string, len(flags))
 	for i, f := range flags {
 		q[i] = "--" + f
+	}
+	if exclusive {
+		return strings.Join(q, " or ")
 	}
 	if len(q) == 2 {
 		return q[0] + ", " + q[1] + " or both"
@@ -597,6 +605,47 @@ func (a *App) bodyFrom(op cmdspec.Op, f *pflag.FlagSet, data string) (map[string
 		}
 	}
 	return body, nil
+}
+
+// oneTeamMember refuses a team member write whose body, flags and --data together, does not name exactly
+// one member by a non-blank id: the question could not say who joins or leaves.
+func oneTeamMember(operationID string, body map[string]any) error {
+	if operationID != "addTeamMember" && operationID != "removeTeamMember" {
+		return nil
+	}
+	n := 0
+	for _, name := range []string{"userId", "serviceTokenId"} {
+		v, given := body[name]
+		if !given {
+			continue
+		}
+		if id, ok := v.(string); !ok || strings.TrimSpace(id) == "" {
+			return fmt.Errorf("%s must be a member's id, and not blank", name)
+		}
+		n++
+	}
+	if n != 1 {
+		return errors.New("give --user or --service-token, for one member")
+	}
+	return nil
+}
+
+// teamQuestion names the team a create makes and who joins or leaves a team, which confirmQuestion
+// cannot: both are in the body.
+func teamQuestion(operationID string, body map[string]any, targets []target) string {
+	who, _ := body["userId"].(string)
+	if who == "" {
+		who, _ = body["serviceTokenId"].(string)
+	}
+	switch operationID {
+	case "createTeam":
+		return fmt.Sprintf("Create team %q?", body["name"])
+	case "addTeamMember":
+		return fmt.Sprintf("Add %s to team %s?", who, describe(targets[0]))
+	case "removeTeamMember":
+		return fmt.Sprintf("Remove %s from team %s?", who, describe(targets[0]))
+	}
+	return ""
 }
 
 func confirmQuestion(op cmdspec.Op, targets []target) string {

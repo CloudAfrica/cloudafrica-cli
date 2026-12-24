@@ -1,6 +1,6 @@
-# Account, team and billing
+# Account, members, teams and billing
 
-The account, its projects and members, billing, and the activity log. Every command is in the
+The account, its projects, members and teams, billing, and the activity log. Every command is in the
 [reference](reference/ca.md).
 
 ## Account
@@ -44,7 +44,7 @@ prj_e9a4n2omvb  Default  DEF   yes      14         2026-08-08 10:49 SAST
 
 ## Members
 
-`ca members list` shows the team. `ca members create` invites someone by email, with `--role`, and `ca members delete` removes a member. `ca members role set` changes a member's role. `ca members resend-invitation` and `ca members cancel-invitation` act on a pending invitation.
+`ca members list` shows the account's members. `ca members create` invites someone by email, with `--role`, and `ca members delete` removes a member. `ca members role set` changes a member's role. `ca members resend-invitation` and `ca members cancel-invitation` act on a pending invitation.
 
 A role is `operator`, `admin`, `billing` or `viewer`. Only an owner can grant `billing` or change a role to or from it. `ca` cannot grant or transfer ownership, so `owner` is refused, and so is changing an owner's role. `role set` also works on a pending invitee.
 
@@ -57,6 +57,25 @@ For example, inviting an operator:
 
 ```sh
 ca members create --email jo@example.com --role operator
+```
+
+## Teams
+
+A team groups people and service tokens of the account. `ca teams list` shows the teams, and `ca teams create` makes one. `ca teams members list` shows who is in a team, and `ca teams members add` and `ca teams members remove` change that.
+
+A new team has no members, not even you. Only members can read a closed team's content: `--closed` creates one. Deleting a team, and opening or closing an existing one, is done in the portal.
+
+An owner or admin sees every team, and anyone else sees open teams and their own. A service token sees open teams only, and cannot list a team's members.
+
+A team is named by name or id. A member is given by id: `--user` takes the user id that `ca members list` shows, not an email, and `--service-token` the id that `ca service-tokens list` shows. Adding someone already in the team changes nothing. Removing someone who is not in it is refused.
+
+`create`, `add` and `remove` need an owner or admin signed in as a person, with the `protected:team` scope: `ca auth login --scope protected:team`. A service token is refused.
+
+For example, creating a closed team and adding a person to it:
+
+```sh
+ca teams create --name platform --closed
+ca teams members add --team platform --user usr_4ieopygwn6
 ```
 
 ## Billing

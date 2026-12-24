@@ -28,7 +28,8 @@ on. It also has a **level**, which is what it may do beyond its scopes:
 
 Give a token only the scopes and the level the job needs. A token can carry only scopes your own
 sign-in holds, and it can never hold the `tokens` scopes, so no token can create another. A service
-account also cannot hold billing, team or SSH key scopes ([why](auth.md#getting-an-api-token)).
+account also cannot hold billing or SSH key scopes, and `read:team` is the only team scope it can hold
+([why](auth.md#getting-an-api-token)).
 
 ## Creating a token
 

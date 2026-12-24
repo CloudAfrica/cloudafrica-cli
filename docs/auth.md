@@ -140,8 +140,9 @@ The secret is shown once. Store it in your secret manager or as a masked CI vari
 
 A service account is created with **no access**. In the token list, open it and choose **Manage
 access**: Viewer reads, Operator also starts, stops and reboots VMs, and Admin also changes and deletes
-resources. Granting Admin asks for a second factor. A service account cannot hold billing, team or SSH
-key scopes, because those commands act for a person.
+resources. Granting Admin asks for a second factor. A service account cannot hold billing or SSH key
+scopes, because those commands act for a person. Of the team scopes it can hold only `read:team`, which
+lists the open teams (`ca teams list`) but no members.
 
 ### Which tokens need pairing
 

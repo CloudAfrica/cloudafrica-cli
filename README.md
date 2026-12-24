@@ -121,7 +121,7 @@ In zsh, `source <(ca completion zsh)`; in fish, `ca completion fish | source`; i
   - [Compute](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/compute.md): VMs, disks, backups, placement groups, SSH keys, images
   - [Networking](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/networking.md): VPCs, reserved IPs, VIPs, firewall rules
   - [Object storage](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/object-storage.md): buckets, objects and access keys
-  - [Account, team and billing](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/account.md)
+  - [Account, members, teams and billing](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/account.md)
   - [Support](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/support.md)
   - [Agent channel and memory stores](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/ai-agents.md)
 - [Command reference](https://github.com/CloudAfrica/cloudafrica-cli/blob/main/docs/reference/ca.md): every command and flag, generated from `ca` itself

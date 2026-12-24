@@ -1,6 +1,6 @@
 ## ca members create
 
-Invite someone to the account's team
+Invite someone to the account
 
 ### Synopsis
 

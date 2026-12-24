@@ -220,3 +220,7 @@ Author misses the PR review caught. Check these before opening a PR.
   without a leading `v` and accepted one (#50).
 - **A new field read from a response is tested by decoding JSON.** A test that builds the struct directly passes with a misspelled tag, and an optional field then stays empty without an error.
 - **A `<placeholder>` in help text renders as an HTML tag in the generated Markdown.** `<repoKey>` vanished from the reference page (Copilot, #55). Write an inline-code example, such as `repo:github.com/acme/app`, and regenerate `docs/reference/`.
+- **A check on flags does not see `--data`, and a one-flag group does not see a blank.** `exclusive` and
+  `atLeastOne` read the flags, so `teams members remove` sent a blank id, or two ids, after a question that named
+  the wrong thing. When a question names a body field, check the merged body first, and test a blank flag, a null
+  and both ids.

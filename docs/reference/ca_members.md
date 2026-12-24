@@ -24,9 +24,9 @@ ca members [flags]
 
 * [ca](ca.md)	 - The CloudAfrica command-line interface
 * [ca members cancel-invitation](ca_members_cancel-invitation.md)	 - Cancel a pending invitation
-* [ca members create](ca_members_create.md)	 - Invite someone to the account's team
-* [ca members delete](ca_members_delete.md)	 - Remove a member from the account's team
-* [ca members list](ca_members_list.md)	 - List the account's team members
+* [ca members create](ca_members_create.md)	 - Invite someone to the account
+* [ca members delete](ca_members_delete.md)	 - Remove a member from the account
+* [ca members list](ca_members_list.md)	 - List the account's members
 * [ca members resend-invitation](ca_members_resend-invitation.md)	 - Resend a pending invitation
 * [ca members role](ca_members_role.md)	 - Change a member's role
 

@@ -58,6 +58,8 @@ groups:
   billing details: Read and change the billing details
   members: Manage the account's members
   members role: Change a member's role
+  teams: Manage teams of people and service tokens
+  teams members: Manage a team's members
   projects: Manage projects
   projects resources: Manage the resources in a project
   support: Raise and follow support tickets
@@ -80,6 +82,7 @@ sections:
   bucket-keys: storage
   account: account
   members: account
+  teams: account
   service-tokens: account
   projects: account
   billing: account
@@ -112,6 +115,8 @@ aliases:
   vpcs internal-dns: []
   ips: [ip-address]
   service-tokens: []
+  teams: []
+  teams members: []
   vms tags: []
 
 resources:
@@ -125,6 +130,7 @@ resources:
   bucket-key: {noun: bucket key, list: /v1/bucket-keys, match: name, idPattern: '^bkey_[2-9a-km-z]{10}$'}
   project: {noun: project, list: /v1/projects, match: name, idPattern: '^prj_[2-9a-km-z]{10}$'}
   member: {noun: member, list: /v1/members, match: email, id: userId, idPattern: '^usr_[2-9a-km-z]{10}$'}
+  team: {noun: team, list: /v1/teams, match: name, idPattern: '^team_[2-9a-km-z]{10}$'}
   support-ticket: {noun: support ticket, list: /v1/support/tickets, match: reference, idPattern: '^tkt_[2-9a-km-z]{10}$'}
   memory-store: {noun: memory store, list: /v1/memory-stores, match: name, idPattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'}
 
@@ -144,6 +150,7 @@ params:
   /v1/projects/{id}: {resource: project}
   /v1/projects/{id}/resources/{resourceId}: {help: "the resource's id (ca projects resources list shows it)"}
   /v1/members/{userId}: {resource: member, help: "the member's email or user id"}
+  /v1/teams/{teamId}: {resource: team, help: "the team's name or id"}
   /v1/support/tickets/{id}: {resource: support-ticket, help: "the ticket's reference number or id"}
   /v1/memory-stores/{store}: {resource: memory-store, help: "the memory store's name or id"}
   /v1/memory-stores/{store}/records/{id}: {help: "the note's id (ca memory-stores records list shows it)"}
@@ -566,7 +573,7 @@ operations:
       Lists every key linked to a live VM of the account, whoever owns it, with the VMs that carry it. OWNER
       CLASS is member or outside, and OWNER names a member only. Outside covers anyone who is not an
       accepted member, such as a pending invitee, a deleted user, a member of another account or CloudAfrica
-      staff. It needs permission to view the team, because it shows member names. To take a key off a VM use
+      staff. It needs permission to view the account's members, because it shows member names. To take a key off a VM use
       `ca vms ssh-keys detach`; only the key's owner can delete it.
     example: ca account ssh-keys list
   listSshKeys:
@@ -967,8 +974,12 @@ operations:
       Lists invoices and credit notes, newest first. Credit notes are negative and appear once posted to
       the accounting system. When credit notes cannot be read, the list fails rather than leave them out.
     example: ca transactions list
+  listMembers:
+    apiText: "777d5c9db375"
+    short: List the account's members
   createMember:
     apiText: "ce6d5026ffac"
+    short: Invite someone to the account
     long: >-
       Invites someone by email. The invitation stays pending until they accept it, so they have no access
       yet when this returns. Inviting an accepted member changes nothing. Needs protected:team.
@@ -977,6 +988,7 @@ operations:
     example: ca members create --email jo@example.com --role operator
   deleteMember:
     apiText: "3caf60c41682"
+    short: Remove a member from the account
     long: >-
       Removes the member, and revokes their personal API tokens for this account so a token they hold
       stops working here. Removing someone who is not a member is refused. Needs protected:team.
@@ -1005,6 +1017,55 @@ operations:
     flags:
       role: {help: "the new role: operator, admin, billing or viewer"}
     example: ca members role set jo@example.com --role admin
+  listTeams:
+    apiText: "a5c20902c199"
+    long: >-
+      Lists teams by name. An owner or admin sees every team; anyone else sees open teams and their own. A
+      service token sees open teams only, and MEMBER is always no for it.
+    example: ca teams list
+  createTeam:
+    apiText: "b3c4f5c4397d"
+    long: >-
+      Creates a team with no members, you included: add them with `ca teams members add`. Only
+      members can read a closed team's content. A team is deleted, opened or closed in the portal. Needs an owner or admin signed in as a person, and
+      protected:team; a service token is refused.
+    flags:
+      name: {help: "the team's name; it cannot contain a slash or match another team's"}
+      closed: {help: "only members can read the team's content; a team is open when you leave this out"}
+    example: ca teams create --name platform --closed
+  listTeamMembers:
+    apiText: "970564072150"
+    long: >-
+      Lists a team's people and service tokens by name. You must be in the team or allowed to see the
+      account's members; for a closed team, in it or allowed to manage members. A service token is refused.
+    example: ca teams members list --team platform
+  addTeamMember:
+    apiText: "eda480bfdd45"
+    path: teams members add
+    long: >-
+      Adds one person or one service token, by id. Adding someone already in the team changes nothing. Needs
+      an owner or admin signed in as a person, and protected:team; a service token is refused.
+    flags:
+      userId: {name: user, help: "a person's user id (ca members list shows it)"}
+      serviceTokenId: {name: service-token, help: "a service token's id (ca service-tokens list shows it)"}
+    exclusive: [[user], [service-token]]
+    atLeastOne: [user, service-token]
+    example: |
+      ca teams members add --team platform --user usr_4ieopygwn6
+      ca teams members add --team platform --service-token tok_4ieopygwn6
+  removeTeamMember:
+    apiText: "06ffbcee4d96"
+    path: teams members remove
+    long: >-
+      Removes one person or one service token, by id. A person removed from a closed team loses access to
+      its content. Someone who is not in the team is refused, so repeating a removal is refused too. Needs an
+      owner or admin signed in as a person, and protected:team; a service token is refused.
+    flags:
+      userId: {name: user, help: "a person's user id (ca members list shows it)"}
+      serviceTokenId: {name: service-token, help: "a service token's id (ca service-tokens list shows it)"}
+    exclusive: [[user], [service-token]]
+    atLeastOne: [user, service-token]
+    example: ca teams members remove --team platform --user usr_4ieopygwn6
   getPlacementFeasibility:
     apiText: "e75116ffe9dc"
     long: >-
@@ -1817,6 +1878,17 @@ columns:
       - {header: LAST NAME, path: lastName}
       - {header: ROLE, path: role}
       - {header: PENDING, path: pending, format: bool}
+  PublicTeamDto:
+    columns:
+      - {header: ID, path: id}
+      - {header: NAME, path: name}
+      - {header: CLOSED, path: closed, format: bool}
+      - {header: MEMBER, path: member, format: bool}
+  PublicTeamMemberDto:
+    columns:
+      - {header: ID, path: id}
+      - {header: TYPE, path: type}
+      - {header: NAME, path: displayName}
   PublicProjectDto:
     columns:
       - {header: ID, path: id}
