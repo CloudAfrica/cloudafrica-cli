@@ -4,7 +4,8 @@ Every command follows these, and every command has `--help`.
 
 - **Names or ids.** Where a command takes a VM, memory store, VPC, SSH key, VIP, placement group, bucket, access key,
   project or team as its argument or through a flag such as `--vm`, a name works as well as an id; a member is
-  named by email and a support ticket by its reference number. A flag ending in `-resource-id`
+  named by email and a support ticket by its reference number. `ca teams members add` and `remove` are the
+  exception: they take a person or a service token by id only. A flag ending in `-resource-id`
   (`--vpc-resource-id`, `--bucket-resource-id`) is sent as given and needs the id: `ca vpcs get main -q`
   prints it. An id is the resource's prefix, `_` and 10 characters, such as `vm_4ieopygwn6`. A value of
   that shape with the right prefix is used as an id without listing anything, except for the two kinds

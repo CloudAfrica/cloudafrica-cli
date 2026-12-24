@@ -1,6 +1,6 @@
 ## ca members list
 
-List the account's team members
+List the account's members
 
 ### Synopsis
 

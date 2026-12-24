@@ -1,4 +1,4 @@
-# Account, team and billing
+# Account, members, teams and billing
 
 The account, its projects, members and teams, billing, and the activity log. Every command is in the
 [reference](reference/ca.md).
@@ -44,7 +44,7 @@ prj_e9a4n2omvb  Default  DEF   yes      14         2026-08-08 10:49 SAST
 
 ## Members
 
-`ca members list` shows the team. `ca members create` invites someone by email, with `--role`, and `ca members delete` removes a member. `ca members role set` changes a member's role. `ca members resend-invitation` and `ca members cancel-invitation` act on a pending invitation.
+`ca members list` shows the account's members. `ca members create` invites someone by email, with `--role`, and `ca members delete` removes a member. `ca members role set` changes a member's role. `ca members resend-invitation` and `ca members cancel-invitation` act on a pending invitation.
 
 A role is `operator`, `admin`, `billing` or `viewer`. Only an owner can grant `billing` or change a role to or from it. `ca` cannot grant or transfer ownership, so `owner` is refused, and so is changing an owner's role. `role set` also works on a pending invitee.
 

@@ -18,7 +18,7 @@ ca ssh-keys create --name laptop --public-key "$(cat ~/.ssh/id_ed25519.pub)"
 ```
 
 `ca account ssh-keys list` shows every key linked to a live VM of the account, whoever owns it, with the owner's
-name for a member and the ids of the VMs that carry it. It needs permission to view the team.
+name for a member and the ids of the VMs that carry it. It needs permission to view the account's members.
 
 A VM joins a VPC; see [Networking](networking.md).
 

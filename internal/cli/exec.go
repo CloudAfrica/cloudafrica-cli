@@ -307,6 +307,9 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	if len(op.AtLeastOne) > 0 && !atLeastOneGiven(op, f, body) {
 		return usageErr(fmt.Errorf("give %s", orList(op.AtLeastOne, len(op.Exclusive) > 1)))
 	}
+	if err := oneTeamMember(op.OperationID, body); err != nil {
+		return usageErr(err)
+	}
 	if op.List && r.cursor != "" && r.limit == 0 {
 		return usageErr(errors.New("--cursor needs --limit"))
 	}
@@ -604,6 +607,29 @@ func (a *App) bodyFrom(op cmdspec.Op, f *pflag.FlagSet, data string) (map[string
 	return body, nil
 }
 
+// oneTeamMember refuses a team member write whose body, flags and --data together, does not name exactly
+// one member by a non-blank id: the question could not say who joins or leaves.
+func oneTeamMember(operationID string, body map[string]any) error {
+	if operationID != "addTeamMember" && operationID != "removeTeamMember" {
+		return nil
+	}
+	n := 0
+	for _, name := range []string{"userId", "serviceTokenId"} {
+		v, given := body[name]
+		if !given {
+			continue
+		}
+		if id, ok := v.(string); !ok || strings.TrimSpace(id) == "" {
+			return fmt.Errorf("%s must be a member's id, and not blank", name)
+		}
+		n++
+	}
+	if n != 1 {
+		return errors.New("give --user or --service-token, for one member")
+	}
+	return nil
+}
+
 // teamQuestion names the team a create makes and who joins or leaves a team, which confirmQuestion
 // cannot: both are in the body.
 func teamQuestion(operationID string, body map[string]any, targets []target) string {
@@ -611,12 +637,12 @@ func teamQuestion(operationID string, body map[string]any, targets []target) str
 	if who == "" {
 		who, _ = body["serviceTokenId"].(string)
 	}
-	switch {
-	case operationID == "createTeam":
+	switch operationID {
+	case "createTeam":
 		return fmt.Sprintf("Create team %q?", body["name"])
-	case operationID == "addTeamMember" && who != "":
+	case "addTeamMember":
 		return fmt.Sprintf("Add %s to team %s?", who, describe(targets[0]))
-	case operationID == "removeTeamMember" && who != "":
+	case "removeTeamMember":
 		return fmt.Sprintf("Remove %s from team %s?", who, describe(targets[0]))
 	}
 	return ""

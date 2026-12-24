@@ -62,6 +62,11 @@ func TestTeamWrites(t *testing.T) {
 			t.Errorf("%v sent %v, want %v", c.args, got, c.body)
 		}
 	}
+	n := len(h.fake.Bodies)
+	h.mustRun("teams", "members", "add", "--team", "platform", "-d", `{"userId":"u-1"}`, "--yes")
+	if got := h.fake.Bodies[n]; !maps.Equal(got, map[string]any{"userId": "u-1"}) {
+		t.Errorf("--data sent %v", got)
+	}
 	h.stdout.Reset()
 	h.mustRun("teams", "create", "--name", "new", "--yes", "-q")
 	if got := h.stdout.String(); got != "t-3\n" {
@@ -82,6 +87,14 @@ func TestTeamWritesRefusedBeforeSending(t *testing.T) {
 		{"cannot be combined", []string{"teams", "members", "add", "--team", "platform", "--user", "u-1", "--service-token", "tok-1", "--yes"}},
 		{"cannot be combined", []string{"teams", "members", "remove", "--team", "platform", "--user", "u-1", "--service-token", "tok-1", "--yes"}},
 		{`no team with id or name "nope"`, []string{"teams", "members", "add", "--team", "nope", "--user", "u-1", "--yes"}},
+		{"userId must be", []string{"teams", "members", "add", "--team", "platform", "--user", "", "--yes"}},
+		{"userId must be", []string{"teams", "members", "remove", "--team", "platform", "--user", " ", "--yes"}},
+		{"serviceTokenId must be", []string{"teams", "members", "remove", "--team", "platform", "--service-token", "", "--yes"}},
+		{"userId must be", []string{"teams", "members", "remove", "--team", "platform", "-d", `{"userId":null}`, "--yes"}},
+		{"userId must be", []string{"teams", "members", "add", "--team", "platform", "-d", `{"userId":5}`, "--yes"}},
+		{"for one member", []string{"teams", "members", "remove", "--team", "platform", "-d", `{"userId":"u-1","serviceTokenId":"tok-1"}`, "--yes"}},
+		{"for one member", []string{"teams", "members", "add", "--team", "platform", "-d", `{"serviceTokenId":"tok-1"}`, "--user", "u-1", "--yes"}},
+		{"for one member", []string{"teams", "members", "remove", "--team", "platform", "-d", `{"other":"x"}`, "--yes"}},
 		{"without --yes", []string{"teams", "create", "--name", "new"}},
 		{"without --yes", []string{"teams", "members", "remove", "--team", "platform", "--user", "u-1"}},
 	} {
@@ -100,7 +113,6 @@ func TestTeamQuestion(t *testing.T) {
 		{"addTeamMember", "serviceTokenId", "Add x-1 to team platform (t-1)?"},
 		{"removeTeamMember", "userId", "Remove x-1 from team platform (t-1)?"},
 		{"removeTeamMember", "serviceTokenId", "Remove x-1 from team platform (t-1)?"},
-		{"removeTeamMember", "other", ""},
 		{"createMember", "name", ""},
 	} {
 		if got := teamQuestion(c.op, map[string]any{c.field: "x-1"}, targets); got != c.want {

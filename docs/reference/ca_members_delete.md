@@ -1,6 +1,6 @@
 ## ca members delete
 
-Remove a member from the account's team
+Remove a member from the account
 
 ### Synopsis
 

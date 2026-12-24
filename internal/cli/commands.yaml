@@ -573,7 +573,7 @@ operations:
       Lists every key linked to a live VM of the account, whoever owns it, with the VMs that carry it. OWNER
       CLASS is member or outside, and OWNER names a member only. Outside covers anyone who is not an
       accepted member, such as a pending invitee, a deleted user, a member of another account or CloudAfrica
-      staff. It needs permission to view the team, because it shows member names. To take a key off a VM use
+      staff. It needs permission to view the account's members, because it shows member names. To take a key off a VM use
       `ca vms ssh-keys detach`; only the key's owner can delete it.
     example: ca account ssh-keys list
   listSshKeys:
@@ -974,8 +974,12 @@ operations:
       Lists invoices and credit notes, newest first. Credit notes are negative and appear once posted to
       the accounting system. When credit notes cannot be read, the list fails rather than leave them out.
     example: ca transactions list
+  listMembers:
+    apiText: "777d5c9db375"
+    short: List the account's members
   createMember:
     apiText: "ce6d5026ffac"
+    short: Invite someone to the account
     long: >-
       Invites someone by email. The invitation stays pending until they accept it, so they have no access
       yet when this returns. Inviting an accepted member changes nothing. Needs protected:team.
@@ -984,6 +988,7 @@ operations:
     example: ca members create --email jo@example.com --role operator
   deleteMember:
     apiText: "3caf60c41682"
+    short: Remove a member from the account
     long: >-
       Removes the member, and revokes their personal API tokens for this account so a token they hold
       stops working here. Removing someone who is not a member is refused. Needs protected:team.
