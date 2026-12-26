@@ -1006,7 +1006,7 @@ operations:
       there is no one to send it to; remove an accepted member with `ca members delete`.
     example: ca members resend-invitation jo@example.com
   updateMemberRole:
-    apiText: "f4c885552290"
+    apiText: "f195952ef299"
     long: >-
       Sets the role: operator, admin, billing or viewer. Only an owner can change a role to or from
       billing. It works on a pending invitee too. owner is refused, and so is changing an owner's role:
