@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	cloudafrica "github.com/CloudAfrica/cloudafrica-go"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
@@ -86,27 +88,50 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 // The inbox and wait are not among them: a subagent has the same id and would take the main session's posts,
 // and an inbox call without an id is how a lost session registers again.
 var sessionDefaults = []string{"listChannelAgents", "getChannelActivity", "readChannelFeed", "whoIsOnChannel",
-	"createChannelPost"}
+	"getChannelPost", "createChannelPost"}
+
+// leavesOutClosedTeams are the reads that show no closed team at all when they name no session.
+var leavesOutClosedTeams = []string{"listChannelAgents", "getChannelActivity", "readChannelFeed", "whoIsOnChannel"}
 
 // defaultClientSession fills in --client-session inside a Claude Code session that the hooks registered. A
-// given flag wins, and so does --data, which can carry the id itself.
-func (a *App) defaultClientSession(op cmdspec.Op, f *pflag.FlagSet, data string) error {
+// given flag wins, and so does --data, which can carry the id itself. It reports whether it filled the flag in.
+func (a *App) defaultClientSession(op cmdspec.Op, f *pflag.FlagSet, data string) (bool, error) {
 	if !slices.Contains(sessionDefaults, op.OperationID) || f.Changed("client-session") || data != "" ||
 		a.Getenv("GROK_SESSION_ID") != "" {
-		return nil
+		return false, nil
 	}
 	id := channelhook.OpenSession(a.CacheDir, a.Getenv("CLAUDE_CODE_SESSION_ID"),
 		channelhook.Account{Profile: a.profileFlag, AccountID: a.pinnedAccount})
 	if id == "" {
-		return nil
+		return false, nil
 	}
-	return f.Set("client-session", id)
+	return true, f.Set("client-session", id)
 }
+
+// refusesSession is whether err can be the API refusing the session itself: it holds no such session (404), or
+// the session's team is gone (409). The hooks' own record does not show either.
+func refusesSession(err error) bool {
+	var ae *cloudafrica.APIError
+	return errors.As(err, &ae) && (ae.Status == http.StatusNotFound || ae.Status == http.StatusConflict)
+}
+
+// dropSession takes a filled-in session id out of a read, so it can be sent again without one. It is false for
+// a post, which needs a session, and for a feed that names nothing else.
+func dropSession(op cmdspec.Op, query url.Values, body map[string]any) bool {
+	if op.OperationID == "createChannelPost" || op.OperationID == "readChannelFeed" && body["refs"] == nil {
+		return false
+	}
+	query.Del("clientSession")
+	delete(body, "clientSession")
+	return true
+}
+
+const filledInHint = "The session id came from this Claude Code session. --client-session names another one."
 
 // closedTeamsNote is the stderr line a read owes when it names no session: the answer then leaves out every
 // closed team, and an empty one looks like there is nothing. It is "" for any other command.
 func closedTeamsNote(op cmdspec.Op, query url.Values, body map[string]any) string {
-	if op.OperationID == "createChannelPost" || !slices.Contains(sessionDefaults, op.OperationID) {
+	if !slices.Contains(leavesOutClosedTeams, op.OperationID) {
 		return ""
 	}
 	if id, _ := body["clientSession"].(string); id != "" || query.Get("clientSession") != "" {

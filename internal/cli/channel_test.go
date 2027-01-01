@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -427,6 +429,7 @@ func withReads(h *harness) {
 		"GET /v1/channel/activity":     {Body: `{"days":7,"kinds":[]}`},
 		"POST /v1/channel/actions/who": {Body: `{"sessions":[],"matchedSessions":0,"claims":[],"matchedClaims":0}`},
 		"POST /v1/channel/posts":       {Status: 201, Body: `{"id":"p1"}`},
+		"GET /v1/channel/posts/p1":     {Body: `{"id":"p1","headline":"h"}`},
 	} {
 		h.fake.Canned[route] = answer
 	}
@@ -448,6 +451,10 @@ func TestChannelCommandsTakeTheClaudeCodeSession(t *testing.T) {
 			t.Errorf("%v: the flag lost to the default: %q", args, got)
 		}
 	}
+	h.mustRun("channel", "posts", "get", "p1")
+	if got := h.lastSession("GET /v1/channel/posts/p1"); got != mine {
+		t.Errorf("posts get sent session %q", got)
+	}
 	h.mustRun("channel", "posts", "create", "--kind", "claim", "--headline", "h", "--ref", "ticket:ACME-1")
 	if got := h.lastSession("POST /v1/channel/posts"); got != mine {
 		t.Errorf("post sent session %q", got)
@@ -455,6 +462,10 @@ func TestChannelCommandsTakeTheClaudeCodeSession(t *testing.T) {
 	h.mustRun("channel", "feed", "--data", `{"clientSession":"data","refs":["ticket:ACME-1"]}`)
 	if got := h.lastSession(feedRoute); got != "data" || strings.Contains(h.stderr.String(), closedNote) {
 		t.Errorf("--data sent session %q; stderr %s", got, h.stderr)
+	}
+	h.mustRun("channel", "feed", "--data", `{"refs":["ticket:ACME-1"]}`)
+	if got := h.lastSession(feedRoute); got != "" || !strings.Contains(h.stderr.String(), closedNote) {
+		t.Errorf("--data with no session sent %q; stderr %s", got, h.stderr)
 	}
 	// A subagent has the same id, and would take the main session's posts.
 	h.mustRun("channel", "inbox")
@@ -477,6 +488,17 @@ func TestChannelReadsWithNoSessionSayClosedTeamsAreLeftOut(t *testing.T) {
 		},
 		"ended": func(h *harness, dir string) { h.hook("session-end", dir, nil) },
 		"Grok":  func(h *harness, _ string) { h.env["GROK_SESSION_ID"] = "g1" },
+		"the profile's earlier account": func(h *harness, _ string) {
+			p, err := h.store.Load("default")
+			if err != nil {
+				h.t.Fatal(err)
+			}
+			p.AccountID = "acc-new"
+			if err := h.store.Save("default", p); err != nil {
+				h.t.Fatal(err)
+			}
+			h.mapRepo("github.com/acme/*", "default")
+		},
 		"another account's session": func(h *harness, _ string) {
 			_, h.dir = h.secondAccount()
 		},
@@ -518,5 +540,80 @@ func TestAWakeThatStartsWithAResumedSessionWaits(t *testing.T) {
 	h.hook("wake", dir, map[string]any{"hook_event_name": "SessionStart"})
 	if got := h.fake.WriteURLs[len(h.fake.WriteURLs)-1]; got != waitRoute {
 		t.Errorf("last write %s", got)
+	}
+}
+
+func TestAWakeThatStartsBeforeTheSessionRegistersWaits(t *testing.T) {
+	h, dir := channel(t)
+	h.fake.Canned[waitRoute] = fakeapi.Canned{Body: `{"posts":[],"outcome":"replaced"}`}
+	slept := 0
+	h.hookSleep = func(context.Context, time.Duration) error {
+		if slept++; slept == 1 {
+			h.hook("session-start", dir, nil)
+		}
+		return nil
+	}
+	h.hook("wake", dir, map[string]any{"hook_event_name": "SessionStart"})
+	if got := h.sent(); slept != 1 || !strings.HasPrefix(got, sessionsRoute) || !strings.HasSuffix(got, waitRoute) {
+		t.Errorf("slept %d times, sent %s", slept, got)
+	}
+}
+
+// The server drops an idle session, and refuses one whose team is gone, with no word to the hooks' record.
+func TestAReadWhoseFilledInSessionIsRefusedRunsWithoutOne(t *testing.T) {
+	const ranWithout = "the command ran without one"
+	for _, status := range []int{404, 409} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			h, dir := channel(t)
+			withReads(h)
+			h.hook("session-start", dir, nil)
+			h.env["CLAUDE_CODE_SESSION_ID"] = "s1"
+			refusal := fakeapi.Canned{Status: status, Body: fmt.Sprintf(`{"title":"Refused","status":%d,"detail":"register again"}`, status)}
+			reads := map[string][]string{"GET /v1/channel/posts/p1": {"channel", "posts", "get", "p1"}}
+			maps.Copy(reads, readsWithASession)
+			for route, args := range reads {
+				h.fake.Once = map[string][]fakeapi.Canned{route: {refusal}}
+				h.mustRun(args...)
+				closed := strings.Contains(h.stderr.String(), closedNote)
+				if got := h.lastSession(route); got != "" || !strings.Contains(h.stderr.String(), ranWithout) ||
+					closed != (args[1] != "posts") {
+					t.Errorf("%v: session %q; stderr %s", args, got, h.stderr)
+				}
+				h.fake.Once = map[string][]fakeapi.Canned{route: {refusal}}
+				if code := h.run(append(args, "--client-session", "other")...); code != ExitAPI ||
+					strings.Contains(h.stderr.String(), ranWithout) {
+					t.Errorf("%v with a given session: exit %d, %s", args, code, h.stderr)
+				}
+				h.fake.Once = map[string][]fakeapi.Canned{route: {refusal, refusal}}
+				if code := h.run(args...); code != ExitAPI || strings.Contains(h.stderr.String(), ranWithout) {
+					t.Errorf("%v refused twice: exit %d, %s", args, code, h.stderr)
+				}
+			}
+			for route, args := range map[string][]string{
+				feedRoute:                {"channel", "feed"},
+				"POST /v1/channel/posts": {"channel", "posts", "create", "--kind", "claim", "--headline", "h", "--ref", "a:b"},
+			} {
+				sent := len(h.fake.WriteURLs)
+				h.fake.Once = map[string][]fakeapi.Canned{route: {refusal}}
+				if code := h.run(args...); code != ExitAPI || len(h.fake.WriteURLs) != sent+1 ||
+					!strings.Contains(h.stderr.String(), filledInHint) {
+					t.Errorf("%v: exit %d, %d requests, %s", args, code, len(h.fake.WriteURLs)-sent, h.stderr)
+				}
+			}
+		})
+	}
+}
+
+func TestAReadThatFailsOtherwiseIsNotRepeatedWithoutItsSession(t *testing.T) {
+	h, dir := channel(t)
+	withReads(h)
+	h.hook("session-start", dir, nil)
+	h.env["CLAUDE_CODE_SESSION_ID"] = "s1"
+	h.fake.Canned["GET /v1/channel/agents"] = fakeapi.Canned{Status: 403, Body: `{"title":"Forbidden","status":403}`}
+	h.run("channel", "agents", "list")
+	for _, got := range h.fake.ReadURLs {
+		if strings.HasPrefix(got, "GET /v1/channel/agents") && !strings.Contains(got, "clientSession=") {
+			t.Errorf("sent %s", got)
+		}
 	}
 }

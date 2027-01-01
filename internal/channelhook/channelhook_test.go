@@ -147,7 +147,8 @@ func TestInstalledCommandsNeverBlock(t *testing.T) {
 	}
 	var settings struct {
 		Hooks map[string][]struct {
-			Hooks []struct {
+			Matcher string
+			Hooks   []struct {
 				Command     string
 				AsyncRewake bool
 			}
@@ -163,6 +164,9 @@ func TestInstalledCommandsNeverBlock(t *testing.T) {
 		for _, entry := range settings.Hooks[event] {
 			for _, hook := range entry.Hooks {
 				if hook.AsyncRewake {
+					if event == "SessionStart" && entry.Matcher != "startup|resume|clear" {
+						t.Errorf("the session start wake entry matches %q", entry.Matcher)
+					}
 					got++
 				}
 			}
