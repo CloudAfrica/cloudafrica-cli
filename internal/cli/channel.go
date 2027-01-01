@@ -5,15 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/CloudAfrica/cloudafrica-cli/internal/channelhook"
+	"github.com/CloudAfrica/cloudafrica-cli/internal/cmdspec"
 	"github.com/CloudAfrica/cloudafrica-cli/internal/shell"
 )
 
@@ -76,6 +80,39 @@ func (a *App) applyRepoMap(cmd *cobra.Command) error {
 	}
 	a.profileFlag, a.pinnedAccount = acct.Profile, acct.AccountID
 	return nil
+}
+
+// sessionDefaults are the operations that take this Claude Code session's id when --client-session is left out.
+// The inbox and wait are not among them: a subagent has the same id and would take the main session's posts,
+// and an inbox call without an id is how a lost session registers again.
+var sessionDefaults = []string{"listChannelAgents", "getChannelActivity", "readChannelFeed", "whoIsOnChannel",
+	"createChannelPost"}
+
+// defaultClientSession fills in --client-session inside a Claude Code session that the hooks registered. A
+// given flag wins, and so does --data, which can carry the id itself.
+func (a *App) defaultClientSession(op cmdspec.Op, f *pflag.FlagSet, data string) error {
+	if !slices.Contains(sessionDefaults, op.OperationID) || f.Changed("client-session") || data != "" ||
+		a.Getenv("GROK_SESSION_ID") != "" {
+		return nil
+	}
+	id := channelhook.OpenSession(a.CacheDir, a.Getenv("CLAUDE_CODE_SESSION_ID"),
+		channelhook.Account{Profile: a.profileFlag, AccountID: a.pinnedAccount})
+	if id == "" {
+		return nil
+	}
+	return f.Set("client-session", id)
+}
+
+// closedTeamsNote is the stderr line a read owes when it names no session: the answer then leaves out every
+// closed team, and an empty one looks like there is nothing. It is "" for any other command.
+func closedTeamsNote(op cmdspec.Op, query url.Values, body map[string]any) string {
+	if op.OperationID == "createChannelPost" || !slices.Contains(sessionDefaults, op.OperationID) {
+		return ""
+	}
+	if id, _ := body["clientSession"].(string); id != "" || query.Get("clientSession") != "" {
+		return ""
+	}
+	return "No --client-session was given, so closed teams are left out, also those you are in."
 }
 
 // stillMapped returns a check that the repo map still gives key the account this command is pinned to. A

@@ -190,8 +190,9 @@ func (h *run) bind(ctx context.Context) (bool, error) {
 		if s.Profile == "" {
 			s.Profile, s.AccountID, s.Started = acct.Profile, acct.AccountID, h.Now()
 		}
-		// An event that shows something is proof the session is open again.
-		if h.out != nil {
+		// An event that shows something is proof the session is open again. So is a watcher that starts with a
+		// resumed session, which can run before the session start hook does.
+		if h.out != nil || h.in.Event == "SessionStart" {
 			s.Ended = false
 		}
 	})

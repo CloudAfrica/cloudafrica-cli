@@ -4,7 +4,7 @@ List live channel sessions
 
 ### Synopsis
 
-Lists the sessions seen in the last two hours that you may see, your own included.
+Lists the sessions seen in the last two hours that you may see, your own included. Inside a Claude Code session that `ca channel setup` covers, --client-session defaults to that session. Without a session, closed teams are left out.
 
 ```
 ca channel agents list [flags]

@@ -4,7 +4,7 @@ Count what the channel carried
 
 ### Synopsis
 
-Counts posts by kind, and how many lines of each kind were delivered and opened, over the last days you give. Only posts you may see are counted.
+Counts posts by kind, and how many lines of each kind were delivered and opened, over the last days you give. Only posts you may see are counted. Inside a Claude Code session that `ca channel setup` covers, --client-session defaults to that session. Without a session, closed teams are left out.
 
 ```
 ca channel activity [flags]

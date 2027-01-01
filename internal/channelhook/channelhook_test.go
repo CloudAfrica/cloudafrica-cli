@@ -87,7 +87,7 @@ func TestInstallKeepsWhatIsThereAndRunsTwice(t *testing.T) {
 	}
 	data, _ := os.ReadFile(path)
 	s := string(data)
-	for want, n := range map[string]int{"say done": 1, "12345678901234567890": 1, "channel hook wake": 3,
+	for want, n := range map[string]int{"say done": 1, "12345678901234567890": 1, "channel hook wake": 4,
 		"channel hook tool": 1, "mcp__cloudafrica__channel_.*": 1} {
 		if got := strings.Count(s, want); got != n {
 			t.Errorf("%q appears %d times, want %d\n%s", want, got, n, s)
@@ -158,6 +158,19 @@ func TestInstalledCommandsNeverBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	wakes := 0
+	for event, want := range map[string]int{"SessionStart": 1, "UserPromptSubmit": 1, "PostToolUse": 1, "Stop": 1} {
+		got := 0
+		for _, entry := range settings.Hooks[event] {
+			for _, hook := range entry.Hooks {
+				if hook.AsyncRewake {
+					got++
+				}
+			}
+		}
+		if got != want {
+			t.Errorf("%s has %d wake entries, want %d", event, got, want)
+		}
+	}
 	for event, entries := range settings.Hooks {
 		for _, entry := range entries {
 			for _, hook := range entry.Hooks {

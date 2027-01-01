@@ -275,6 +275,9 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		}
 		targets[i].id = v
 	}
+	if err := a.defaultClientSession(op, f, r.data); err != nil {
+		return err
+	}
 	query := url.Values{}
 	for _, fl := range op.Query {
 		v, set, err := fieldValue(f, fl)
@@ -452,6 +455,9 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	}
 	if err := printRaw(pr, op.Columns, resp); err != nil {
 		return err
+	}
+	if note := closedTeamsNote(op, query, body); note != "" {
+		fmt.Fprintln(a.Stderr, note)
 	}
 	if note := quietNote(op.OperationID, resp); note != "" && (pr.Format == output.Table || pr.Quiet) {
 		fmt.Fprintln(a.Stderr, note)

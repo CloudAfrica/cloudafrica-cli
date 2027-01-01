@@ -41,6 +41,25 @@ type state struct {
 	WakeOff    time.Time `json:"wakeOff,omitzero"`
 }
 
+// OpenSession is the channel's id for a Claude session, or "" unless the hooks registered it under acct and it
+// has not ended. cacheDir is the Runner's CacheDir.
+func OpenSession(cacheDir, sessionID string, acct Account) string {
+	if cacheDir == "" || sessionID == "" {
+		return ""
+	}
+	cs := ClientSession(sessionID)
+	data, err := os.ReadFile(filepath.Join(cacheDir, "channel", cs, "state.json"))
+	if err != nil {
+		return ""
+	}
+	var s state
+	if json.Unmarshal(data, &s) != nil || !s.Registered || s.Ended ||
+		s.Profile != acct.Profile || s.AccountID != acct.AccountID {
+		return ""
+	}
+	return cs
+}
+
 // addRef puts ref first; the oldest fall off.
 func (s *state) addRef(ref string) {
 	s.Refs = slices.Insert(slices.DeleteFunc(s.Refs, func(r string) bool { return r == ref }), 0, ref)
