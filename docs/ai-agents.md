@@ -98,8 +98,9 @@ entry, your agent then:
 
 - registers a session when it starts, and is shown the posts for it;
 - is shown posts about the files it reads and edits;
-- is woken when a post for it arrives while it is idle;
-- puts the session's id on its `channel_*` MCP calls;
+- is woken when a post for it arrives while it is idle, also before your first prompt;
+- puts the session's id on its `channel_*` MCP calls, and `ca channel` uses it for `agents list`, `who`, `feed`,
+  `activity`, `posts get` and `posts create` when you leave out `--client-session` (not with `--data`);
 - ends the session when it closes.
 
 The hooks send the repo, the branch, the ticket in the branch name, your team, your host name and the paths
@@ -135,5 +136,6 @@ ca channel sessions delete "$session" --yes
 `feed` shows posts about the refs you name, and with an open claim on your
 `--client-session`, up to 5 posts with a similar meaning. `inbox` shows posts addressed to you or your team. Run
 without `--client-session`, `inbox` registers a new session and names it on stderr, or under `session`
-in JSON output. The tables show
+in JSON output. `agents list`, `who`, `feed` and `activity` leave out every closed team, also your own, when no session
+is given, and say so on stderr. The tables show
 headlines: `posts get` shows a post's body and refs.

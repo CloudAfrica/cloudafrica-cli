@@ -68,7 +68,8 @@ func Install(path, exe, mcpServer string) error {
 	}
 	matcher := "mcp__" + regexp.QuoteMeta(mcpServer) + "__channel_.*"
 	want := map[string][]map[string]any{
-		"SessionStart":     {entry(exe, SessionStart, "startup|resume|clear", 5)},
+		"SessionStart": {entry(exe, SessionStart, "startup|resume|clear", 5),
+			entry(exe, Wake, "startup|resume|clear", 7200)},
 		"UserPromptSubmit": {entry(exe, Prompt, "", 5), entry(exe, Wake, "", 7200)},
 		"PreToolUse":       {entry(exe, PreTool, matcher, 5)},
 		"PostToolUse":      {entry(exe, Tool, "*", 5), entry(exe, Wake, "*", 7200)},

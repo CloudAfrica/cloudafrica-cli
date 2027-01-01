@@ -275,6 +275,10 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 		}
 		targets[i].id = v
 	}
+	filledIn, err := a.defaultClientSession(op, f, r.data)
+	if err != nil {
+		return err
+	}
 	query := url.Values{}
 	for _, fl := range op.Query {
 		v, set, err := fieldValue(f, fl)
@@ -395,6 +399,20 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	err = a.withSession(ctx, func(s *session) error {
 		var err error
 		status, resp, loc, err = send(sendCtx, s, op.Method, path, query, payload)
+		if filledIn && refusesSession(err) {
+			if !dropSession(op, query, body) {
+				return &hintedError{err: err, hint: filledInHint}
+			}
+			filledIn = false
+			if op.HasBody {
+				if payload, err = json.Marshal(body); err != nil {
+					return err
+				}
+			}
+			if status, resp, loc, err = send(sendCtx, s, op.Method, path, query, payload); err == nil {
+				fmt.Fprintln(a.Stderr, "The API refused this Claude Code session's id, so the command ran without one.")
+			}
+		}
 		if err != nil && cloudafrica.IsSlug(err, "conflict") && conflictHints[op.OperationID] != "" && len(targets) > 0 {
 			return &hintedError{err: err, hint: fmt.Sprintf(conflictHints[op.OperationID], targets[0].given)}
 		}
@@ -452,6 +470,9 @@ func (a *App) runGenerated(cmd *cobra.Command, op cmdspec.Op, r genRun, args []s
 	}
 	if err := printRaw(pr, op.Columns, resp); err != nil {
 		return err
+	}
+	if note := closedTeamsNote(op, query, body); note != "" {
+		fmt.Fprintln(a.Stderr, note)
 	}
 	if note := quietNote(op.OperationID, resp); note != "" && (pr.Format == output.Table || pr.Quiet) {
 		fmt.Fprintln(a.Stderr, note)
