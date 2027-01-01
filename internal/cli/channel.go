@@ -126,7 +126,8 @@ func dropSession(op cmdspec.Op, query url.Values, body map[string]any) bool {
 	return true
 }
 
-const filledInHint = "The session id came from this Claude Code session. --client-session names another one."
+const filledInHint = "The session id came from this Claude Code session. If the other values are right, the API may " +
+	"have dropped that session; --client-session names another one."
 
 // closedTeamsNote is the stderr line a read owes when it names no session: the answer then leaves out every
 // closed team, and an empty one looks like there is nothing. It is "" for any other command.
