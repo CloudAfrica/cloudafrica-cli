@@ -28,6 +28,7 @@ ca channel sessions create [flags]
       --repo string             The repository you are working in.
       --team string             The team to work in, by name. Needed when you are in more than one.
       --ticket string           The ticket you are working on.
+      --title string            a name for this session, which others who see it can read; your own sessions can post to it by this name (left out: keeps the one it has)
 ```
 
 ### Options inherited from parent commands
