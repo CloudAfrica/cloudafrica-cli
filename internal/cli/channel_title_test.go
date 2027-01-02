@@ -161,6 +161,40 @@ func TestAFailedRenameWaitsAndTheInboxIsStillRead(t *testing.T) {
 	h.wantCalls("after 30 seconds", func() { h.hook("prompt", dir, named("mg-net")) }, "sessions title=mg-net")
 }
 
+// The server may have stored a name whose answer was lost, so the old name is sent again.
+func TestRenamingBackAfterALostAnswerIsSent(t *testing.T) {
+	h, dir := channel(t)
+	h.hook("session-start", dir, named("mg-k8s"))
+	h.fake.Once = map[string][]fakeapi.Canned{sessionsRoute: {down}}
+	h.wantCalls("lost answer", func() { h.hook("prompt", dir, named("mg-net")) }, "sessions title=mg-net")
+	h.wantCalls("rename back", func() { h.hook("prompt", dir, named("mg-k8s")) }, "sessions title=mg-k8s")
+}
+
+func TestARenameRefusedForAnotherReasonIsNotShownAndKeepsTheTitle(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers []fakeapi.Canned
+		calls   []string
+	}{
+		"409": {[]fakeapi.Canned{{Status: 409, Body: `{"status":409,"detail":"the team is gone"}`}},
+			[]string{"sessions title=mg-net", "inbox"}},
+		"400 without the title too": {[]fakeapi.Canned{badTitle, badTitle},
+			[]string{"sessions title=mg-net", "sessions", "inbox"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, dir := channel(t)
+			h.hook("session-start", dir, named("mg-k8s"))
+			h.age("lastInbox", time.Minute)
+			h.fake.Once = map[string][]fakeapi.Canned{sessionsRoute: c.answers}
+			h.wantCalls("rename", func() { h.hook("prompt", dir, named("mg-net")) }, c.calls...)
+			if h.stdout.Len() != 0 || !strings.Contains(h.debugLog(), "session title: channel: HTTP "+name[:3]) {
+				t.Errorf("stdout %s, log %s", h.stdout, h.debugLog())
+			}
+			h.age("titleTried", 31*time.Second)
+			h.wantCalls("after 30 seconds", func() { h.hook("prompt", dir, named("mg-net")) }, "sessions title=mg-net")
+		})
+	}
+}
+
 func TestChannelTablesShowTheTitle(t *testing.T) {
 	const agent = `{"handle":"ann/app","title":"mg-k8s","name":"Ann","team":"Platform","ticket":"ACME-7",` +
 		`"branch":"main","lastSeen":"2027-01-02T04:00:00Z"}`

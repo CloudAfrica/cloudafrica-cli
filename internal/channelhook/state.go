@@ -53,7 +53,8 @@ func (s *state) want(title string) {
 		title = string(r[:maxTitle])
 	}
 	if title != "" && title != s.TitleWanted {
-		s.TitleWanted, s.TitleTried = title, time.Time{}
+		// A rename that got no answer may still have reached the server, so the accepted name is no longer known.
+		s.TitleWanted, s.TitleAccepted, s.TitleTried = title, "", time.Time{}
 	}
 }
 
