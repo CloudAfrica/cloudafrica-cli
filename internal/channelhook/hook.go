@@ -201,7 +201,10 @@ func (h *run) bind(ctx context.Context) (bool, error) {
 		if h.out != nil || h.in.Event == "SessionStart" {
 			s.Ended = false
 		}
-		s.want(h.in.Title)
+		// A name given in another account's repo stays out: a later registration would send it to this account.
+		if s.Profile == acct.Profile && s.AccountID == acct.AccountID {
+			s.want(h.in.Title)
+		}
 	})
 	if err != nil || s.Profile != acct.Profile || s.AccountID != acct.AccountID {
 		return false, err
@@ -316,6 +319,13 @@ func (h *run) rename(ctx context.Context) {
 // registerIn registers the session, or refreshes it. A title the server refuses is left out, so that it does not
 // cost the session its channel.
 func (h *run) registerIn(ctx context.Context, team string) error {
+	// One at a time: a watcher can register while a prompt renames, and the last answer read must be for the last
+	// title the server stored.
+	release, err := lockWithin(ctx, filepath.Join(h.dir, "register.lock"))
+	if err != nil {
+		return err
+	}
+	defer release()
 	s, err := update(ctx, h.dir, func(*state) {})
 	if err != nil {
 		return err

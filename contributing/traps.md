@@ -224,3 +224,7 @@ Author misses the PR review caught. Check these before opening a PR.
   `atLeastOne` read the flags, so `teams members remove` sent a blank id, or two ids, after a question that named
   the wrong thing. When a question names a body field, check the merged body first, and test a blank flag, a null
   and both ids.
+- **A value stored from a hook's input is stored after the account check, not before it.** A session name from another
+  account's repo was cached although the event itself was refused, and a later event would have sent it (Copilot, #66).
+- **Two calls that both write a server value and then record it locally need one lock around both steps.** The server
+  and the cache can otherwise finish in different orders, and the cache says "done" for a value the server replaced (Copilot, #66).

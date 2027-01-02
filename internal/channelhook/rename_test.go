@@ -2,6 +2,9 @@ package channelhook
 
 import (
 	"context"
+	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -24,5 +27,30 @@ func TestASlowRenameLeavesTimeForTheInbox(t *testing.T) {
 	}
 	if h.log == nil {
 		t.Error("the failed rename was not logged")
+	}
+}
+
+func TestRegistrationsOfOneSessionDoNotOverlap(t *testing.T) {
+	var open, most atomic.Int32
+	h := &run{Runner: Runner{Now: time.Now}, dir: t.TempDir(), cs: "cs1",
+		call: func(context.Context, string, string, any) (int, []byte, error) {
+			if n := open.Add(1); n > most.Load() {
+				most.Store(n)
+			}
+			time.Sleep(50 * time.Millisecond)
+			open.Add(-1)
+			return http.StatusOK, []byte(`{"handle":"ann/app"}`), nil
+		}}
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			if err := h.registerIn(t.Context(), ""); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if most.Load() != 1 {
+		t.Errorf("%d registrations ran at once", most.Load())
 	}
 }

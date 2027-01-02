@@ -195,6 +195,17 @@ func TestARenameRefusedForAnotherReasonIsNotShownAndKeepsTheTitle(t *testing.T) 
 	}
 }
 
+func TestANameFromAnotherAccountsRepoIsNotSent(t *testing.T) {
+	h, dir := channel(t)
+	h.seed("other", compute(), time.Now().Add(time.Hour))
+	h.mapRepo("github.com/other/*", "other")
+	h.hook("session-start", dir, named("mg-k8s"))
+	h.wantCalls("in the other repo", func() {
+		h.hook("prompt", checkout(t, "git@github.com:other/tool.git"), named("private"))
+	})
+	h.wantCalls("back in its own repo", func() { h.hook("prompt", dir, nil) })
+}
+
 func TestChannelTablesShowTheTitle(t *testing.T) {
 	const agent = `{"handle":"ann/app","title":"mg-k8s","name":"Ann","team":"Platform","ticket":"ACME-7",` +
 		`"branch":"main","lastSeen":"2027-01-02T04:00:00Z"}`
