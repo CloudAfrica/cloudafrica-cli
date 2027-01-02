@@ -17,9 +17,10 @@ import (
 const (
 	maxRefs  = 10  // the server's cap for a session
 	maxShown = 200 // the server's cap on shownIds
+	maxTitle = 100 // the server's cap on a session's title, in characters
 )
 
-// state is one Claude session's cache. It holds no secret and no post content.
+// state is one Claude session's cache. It holds no credential and no post content. The title is the person's own text.
 type state struct {
 	Profile    string    `json:"profile"`
 	AccountID  string    `json:"accountId"`
@@ -39,6 +40,30 @@ type state struct {
 	LastScan   time.Time `json:"lastScan,omitzero"`
 	Delivered  int       `json:"delivered,omitempty"` // lines shown, against the session's cap
 	WakeOff    time.Time `json:"wakeOff,omitzero"`
+	// The session's name in Claude Code, and what the server answered to it.
+	TitleWanted   string    `json:"titleWanted,omitempty"`
+	TitleAccepted string    `json:"titleAccepted,omitempty"`
+	TitleRefused  string    `json:"titleRefused,omitempty"`
+	TitleTried    time.Time `json:"titleTried,omitzero"` // the last rename to TitleWanted
+}
+
+// want records the name Claude Code gives the session. Only some events carry one, so "" changes nothing.
+func (s *state) want(title string) {
+	if r := []rune(title); len(r) > maxTitle {
+		title = string(r[:maxTitle])
+	}
+	if title != "" && title != s.TitleWanted {
+		// A rename that got no answer may still have reached the server, so the accepted name is no longer known.
+		s.TitleWanted, s.TitleAccepted, s.TitleTried = title, "", time.Time{}
+	}
+}
+
+// title is the name to register with: the wanted one, unless the server refused it.
+func (s *state) title() string {
+	if s.TitleWanted == s.TitleRefused {
+		return ""
+	}
+	return s.TitleWanted
 }
 
 // OpenSession is the channel's id for a Claude session, or "" unless the hooks registered it under acct and it

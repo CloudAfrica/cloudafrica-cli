@@ -37,6 +37,9 @@ const (
 	// cannot spend it without end.
 	lineCap     = 40
 	waitSeconds = 25
+	renameEvery = 30 * time.Second
+	// renameFor leaves a prompt's two seconds room for the inbox.
+	renameFor = time.Second
 )
 
 // Call sends one API request as the mapped account and returns the status and body. A status of 0 is a
@@ -57,6 +60,7 @@ type Runner struct {
 
 type input struct {
 	SessionID string `json:"session_id"`
+	Title     string `json:"session_title"`
 	Event     string `json:"hook_event_name"`
 	Cwd       string `json:"cwd"`
 	ToolName  string `json:"tool_name"`
@@ -70,7 +74,7 @@ func readInput(r io.Reader) (input, error) {
 		return input{}, err
 	}
 	in := input{}
-	for key, into := range map[string]any{"session_id": &in.SessionID, "hook_event_name": &in.Event,
+	for key, into := range map[string]any{"session_id": &in.SessionID, "session_title": &in.Title, "hook_event_name": &in.Event,
 		"cwd": &in.Cwd, "tool_name": &in.ToolName, "tool_input": &in.ToolInput} {
 		if v, ok := raw[key]; ok {
 			if err := json.Unmarshal(v, into); err != nil {
@@ -102,6 +106,7 @@ type run struct {
 	acct Account
 	call Call
 	out  *output // nil for an event that shows nothing
+	log  error   // what went wrong without stopping the event
 }
 
 // Run handles one event read from stdin. It writes the hook's JSON to stdout. A non-empty wake is text that
@@ -130,7 +135,7 @@ func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout i
 	h := &run{Runner: r, in: in, cs: ClientSession(in.SessionID)}
 	h.dir = filepath.Join(r.CacheDir, "channel", h.cs)
 	defer func() {
-		if err != nil {
+		if err = errors.Join(err, h.log); err != nil {
 			err = fmt.Errorf("session %s: %w", h.cs, err)
 		}
 	}()
@@ -156,6 +161,7 @@ func (r Runner) Run(ctx context.Context, event string, stdin io.Reader, stdout i
 		sweep(filepath.Dir(h.dir), r.Now())
 		err = h.sessionStart(ctx, &out)
 	case Prompt:
+		h.rename(ctx)
 		err = h.inbox(ctx, &out, false)
 	case Tool:
 		err = h.tool(ctx, &out)
@@ -194,6 +200,10 @@ func (h *run) bind(ctx context.Context) (bool, error) {
 		// resumed session, which can run before the session start hook does.
 		if h.out != nil || h.in.Event == "SessionStart" {
 			s.Ended = false
+		}
+		// A name given in another account's repo stays out: a later registration would send it to this account.
+		if s.Profile == acct.Profile && s.AccountID == acct.AccountID {
+			s.want(h.in.Title)
 		}
 	})
 	if err != nil || s.Profile != acct.Profile || s.AccountID != acct.AccountID {
@@ -281,16 +291,75 @@ func (h *run) team(ctx context.Context, co Checkout) string {
 }
 
 func (h *run) register(ctx context.Context) error {
+	err := h.registerIn(ctx, h.team(ctx, h.co))
+	return errors.Join(err, h.refused(ctx, err))
+}
+
+// rename sends a name the server has not answered yet. A failure is only logged: the session works without it.
+func (h *run) rename(ctx context.Context) {
+	due := false
+	_, err := update(ctx, h.dir, func(s *state) {
+		// A session that is not registered sends its name when it registers.
+		if due = s.Registered && s.title() != "" && s.title() != s.TitleAccepted &&
+			h.Now().Sub(s.TitleTried) >= renameEvery; due {
+			s.TitleTried = h.Now()
+		}
+	})
+	if err == nil && due {
+		ctx, cancel := context.WithTimeout(ctx, renameFor)
+		defer cancel()
+		// With no team the server keeps the session's own, also when this checkout maps to another one.
+		err = h.registerIn(ctx, "")
+	}
+	if err != nil {
+		h.log = errors.Join(h.log, fmt.Errorf("session title: %w", err))
+	}
+}
+
+// registerIn registers the session, or refreshes it. A title the server refuses is left out, so that it does not
+// cost the session its channel.
+func (h *run) registerIn(ctx context.Context, team string) error {
+	// One at a time: a watcher can register while a prompt renames, and the last answer read must be for the last
+	// title the server stored.
+	release, err := lockWithin(ctx, filepath.Join(h.dir, "register.lock"))
+	if err != nil {
+		return err
+	}
+	defer release()
+	s, err := update(ctx, h.dir, func(*state) {})
+	if err != nil {
+		return err
+	}
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(host, ".")
 	var out struct{ Handle string }
-	err := h.post(ctx, "/v1/channel/sessions", compact(map[string]any{"clientSession": h.cs, "team": h.team(ctx, h.co),
-		"repo": h.co.Key, "ticket": ticket(h.co.Branch), "branch": h.co.Branch, "harness": Harness,
-		"host": host}), &out)
-	if err != nil {
-		return errors.Join(err, h.refused(ctx, err))
+	title, refused := s.title(), ""
+	body := compact(map[string]any{"clientSession": h.cs, "team": team, "repo": h.co.Key,
+		"ticket": ticket(h.co.Branch), "branch": h.co.Branch, "harness": Harness, "host": host, "title": title})
+	err = h.post(ctx, "/v1/channel/sessions", body, &out)
+	var refusal *apiError
+	if title != "" && errors.As(err, &refusal) && refusal.status == http.StatusBadRequest {
+		// A 400 does not say which field it is about. Only a registration that passes without the title shows it
+		// was the title.
+		titleErr := err
+		delete(body, "title")
+		if err = h.post(ctx, "/v1/channel/sessions", body, &out); err == nil {
+			title, refused = "", title
+			h.log = errors.Join(h.log, fmt.Errorf("session title refused: %w", titleErr))
+		}
 	}
-	s, err := update(ctx, h.dir, func(s *state) { s.Registered, s.Handle = true, out.Handle })
+	if err != nil {
+		return err
+	}
+	s, err = update(ctx, h.dir, func(s *state) {
+		s.Registered, s.Handle = true, out.Handle
+		if title != "" {
+			s.TitleAccepted = title
+		}
+		if refused != "" {
+			s.TitleRefused = refused
+		}
+	})
 	if err != nil || !s.Ended {
 		return err
 	}
